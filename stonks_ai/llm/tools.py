@@ -33,6 +33,9 @@ logger = logging.getLogger("stonks_ai.llm.tools")
 STATUS_MARK = "\x1e"
 # Marca uma proposta de lançamento (JSON entre duas marcas); a tela mostra Confirmar e Cancelar
 PROPOSAL_MARK = "\x1d"
+# O texto do modelo perde as marcas: senão ele (ou uma descrição de extrato que ele repete)
+# poderia montar um cartão de Confirmar que mostra uma coisa e grava outra
+_UNMARK = str.maketrans("", "", STATUS_MARK + PROPOSAL_MARK)
 WRITE_TOOLS = {"lancar_transacao", "aportar_meta", "adicionar_watchlist"}
 PENDING = "Proposta mostrada na tela. AINDA NÃO FOI LANÇADO: o usuário precisa clicar em Confirmar."
 MAX_ROUNDS = 3
@@ -716,7 +719,7 @@ def _status(name: str, args: Dict[str, Any]) -> str:
         label = label.format(ticker=str(args.get("ticker") or "").upper())
     except (KeyError, IndexError):
         pass
-    return f"{STATUS_MARK}{label}{STATUS_MARK}"
+    return f"{STATUS_MARK}{label.translate(_UNMARK)}{STATUS_MARK}"
 
 
 async def chat_with_tools(llm, messages: List[Dict[str, Any]], system_prompt: str,
@@ -762,7 +765,7 @@ async def chat_with_tools(llm, messages: List[Dict[str, Any]], system_prompt: st
         try:
             async for event in llm.stream_chat(convo, tools=TOOLS if use_tools else None):
                 if "content" in event and not calls:
-                    yield event["content"]
+                    yield event["content"].translate(_UNMARK)
                 calls.extend(event.get("tool_calls") or [])
         except LLMError as e:
             if e.code != "LLM-007" or round_no:
@@ -774,7 +777,7 @@ async def chat_with_tools(llm, messages: List[Dict[str, Any]], system_prompt: st
                 plain[0]["content"] += "\n\nDADOS CONSULTADOS AGORA NO APP:\n" + json.dumps(fetched, ensure_ascii=False)
             async for event in llm.stream_chat(plain):
                 if "content" in event:
-                    yield event["content"]
+                    yield event["content"].translate(_UNMARK)
             return
         if not calls:
             return

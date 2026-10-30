@@ -100,6 +100,18 @@ def test_invalid_frequency_is_rejected(client):
     assert r.status_code == 422
 
 
+def test_infinite_numbers_and_bad_months_are_rejected(client):
+    """422 com mensagem, nunca erro 500 nem um valor infinito gravado no banco."""
+    r = client.post("/api/transactions", content='{"description": "X", "amount": Infinity}',
+                    headers={"Content-Type": "application/json"})
+    assert r.status_code == 422 and r.json()["detail"][0]["msg"]
+    assert client.post("/api/accounts", content='{"name": "A", "balance": 1e400}',
+                       headers={"Content-Type": "application/json"}).status_code == 422
+    assert client.get("/api/transactions").json() == []
+    assert client.get("/api/budget?year=2026&month=13").status_code == 422
+    assert client.get("/api/dashboard?year=99999&month=1").status_code == 422
+
+
 def test_backup_routes(client):
     created = client.post("/api/backups")
     assert created.status_code == 201

@@ -1,7 +1,7 @@
 // Ponto de entrada: roteamento por hash, tema, ocultar valores, bloqueio por PIN,
 // status da IA, conversa flutuante, busca (Ctrl K) e importação por arrastar.
 
-import { api, setHideValues, valuesHidden, $, $$ } from "./core.js";
+import { api, esc, setHideValues, valuesHidden, $, $$ } from "./core.js";
 import { ask, mountChat } from "./chat.js";
 import { importFile } from "./views/transacoes.js";
 import { importB3 } from "./views/carteira.js";
@@ -46,7 +46,7 @@ async function route() {
     if (token !== navToken) return;
     await mod.render(section, params, { refreshStatus: loadStatus, applyLockStatus });
   } catch (e) {
-    if (token === navToken) section.innerHTML = `<p class="empty">Erro ao abrir a tela: ${e.message}</p>`;
+    if (token === navToken) section.innerHTML = `<p class="empty">Erro ao abrir a tela: ${esc(e.message)}</p>`;
     console.error(e);
   }
 }

@@ -95,19 +95,31 @@ def status() -> Dict[str, Any]:
     }
 
 
+def _check_pin(pin: str, now: float) -> bool:
+    """Confere o PIN contando os erros. Chamar com _lock.
+
+    A espera crescente vale para desbloquear e para trocar ou remover o PIN: senão dava
+    para chutar o PIN pela troca, sem espera nenhuma.
+    """
+    if now < _state["retry_at"]:
+        raise LockError(f"Muitas tentativas. Aguarde {round(_state['retry_at'] - now)} s.", 429)
+    if _verify(pin, config.get("security", "pin_hash", default="")):
+        _state.update(failures=0, retry_at=0.0)
+        return True
+    _state["failures"] += 1
+    extra = _state["failures"] - FREE_ATTEMPTS
+    if extra > 0:
+        # 5 s, 10 s, 20 s... até 5 minutos
+        _state["retry_at"] = now + min(5 * 2 ** (extra - 1), 300)
+    return False
+
+
 def unlock(pin: str, now: Optional[float] = None) -> None:
     now = now or time.monotonic()
     with _lock:
-        if now < _state["retry_at"]:
-            raise LockError(f"Muitas tentativas. Aguarde {round(_state['retry_at'] - now)} s.", 429)
-        if _verify(pin, config.get("security", "pin_hash", default="")):
-            _state.update(unlocked=True, last_seen=now, failures=0, retry_at=0.0)
+        if _check_pin(pin, now):
+            _state.update(unlocked=True, last_seen=now)
             return
-        _state["failures"] += 1
-        extra = _state["failures"] - FREE_ATTEMPTS
-        if extra > 0:
-            # 5 s, 10 s, 20 s... até 5 minutos
-            _state["retry_at"] = now + min(5 * 2 ** (extra - 1), 300)
     raise LockError("PIN incorreto.", 401)
 
 
@@ -116,10 +128,13 @@ def lock_now() -> None:
         _state["unlocked"] = False
 
 
-def set_pin(new_pin: str, current_pin: str = "") -> None:
+def set_pin(new_pin: str, current_pin: str = "", now: Optional[float] = None) -> None:
     """Define, troca (pede o atual) ou remove o PIN (new_pin vazio, pede o atual)."""
-    if enabled() and not _verify(current_pin, config.get("security", "pin_hash", default="")):
-        raise LockError("PIN atual incorreto.", 401)
+    if enabled():
+        with _lock:
+            ok = _check_pin(current_pin, now or time.monotonic())
+        if not ok:
+            raise LockError("PIN atual incorreto.", 401)
     if not new_pin:
         config.set("", "security", "pin_hash")
         return

@@ -7,8 +7,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional
 
-from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, HTTPException, Query, Request
+from pydantic import BaseModel, Field, FiniteFloat
 
 from desktop.state import personal_agent
 from desktop.streaming import require_llm, stream_text
@@ -26,6 +26,15 @@ IMPORT_SUFFIXES = {".csv", ".xlsx", ".xls", ".pdf"}
 MAX_IMPORT_BYTES = 20 * 1024 * 1024
 
 
+# Ano e mês fora da faixa viram 422 em vez de erro 500 lá dentro
+def _year(required: bool = False):
+    return Query(... if required else None, ge=2000, le=2100)
+
+
+def _month(required: bool = False):
+    return Query(... if required else None, ge=1, le=12)
+
+
 def _not_found(what: str) -> HTTPException:
     return HTTPException(status_code=404, detail=f"{what} não encontrada.")
 
@@ -41,13 +50,11 @@ def _until_today(year: int, month: int) -> Optional[datetime]:
 # ── Início ──────────────────────────────────────────────────────────────
 
 @router.get("/dashboard")
-def dashboard(year: Optional[int] = None, month: Optional[int] = None) -> Dict[str, Any]:
+def dashboard(year: Optional[int] = _year(), month: Optional[int] = _month()) -> Dict[str, Any]:
     """Resumo do mês, mês anterior (para comparação), saldo em 90 dias, metas e alertas."""
     now = datetime.now()
     year = year or now.year
     month = month or now.month
-    if not 1 <= month <= 12:
-        raise HTTPException(status_code=422, detail="Mês inválido.")
 
     # O app pode ficar aberto de um dia para o outro: cria as recorrentes que venceram
     recurrence.generate_due()
@@ -95,7 +102,7 @@ def months(count: int = 6) -> List[Dict[str, Any]]:
 
 
 @router.get("/dashboard/summary-ai")
-def dashboard_summary_ai(year: int, month: int):
+def dashboard_summary_ai(year: int = _year(required=True), month: int = _month(required=True)):
     """Resumo do mês escrito pela IA, em streaming."""
     agent = personal_agent()
     require_llm(agent.llm)
@@ -110,7 +117,7 @@ def dashboard_summary_ai(year: int, month: int):
 
 class TransactionIn(BaseModel):
     description: str = Field(min_length=1, max_length=500)
-    amount: float = Field(gt=0)
+    amount: FiniteFloat = Field(gt=0)
     type: TxType = "expense"
     category_name: Optional[str] = None
     date: Optional[str] = None  # AAAA-MM-DD
@@ -130,7 +137,7 @@ def transactions(
     offset: int = 0,
 ) -> List[Dict[str, Any]]:
     return personal_agent().list_transactions(
-        limit=min(limit, 500), offset=offset, days=days or None,
+        limit=max(1, min(limit, 500)), offset=max(0, offset), days=days or None,
         transaction_type=type, account_id=account_id, category_id=category_id,
     )
 
@@ -187,7 +194,7 @@ async def import_statement(request: Request, filename: str) -> Dict[str, Any]:
 # ── Categorias e orçamento ──────────────────────────────────────────────
 
 class BudgetIn(BaseModel):
-    limit: float = Field(ge=0)
+    limit: FiniteFloat = Field(ge=0)
 
 
 @router.get("/categories")
@@ -196,7 +203,7 @@ def categories() -> List[Dict[str, Any]]:
 
 
 @router.get("/budget")
-def budget(year: Optional[int] = None, month: Optional[int] = None) -> Dict[str, Any]:
+def budget(year: Optional[int] = _year(), month: Optional[int] = _month()) -> Dict[str, Any]:
     now = datetime.now()
     return personal_agent().get_budget_overview(year or now.year, month or now.month)
 
@@ -253,7 +260,7 @@ AccountType = Literal["checking", "savings", "credit_card", "investment", "cash"
 class AccountIn(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     account_type: AccountType = "checking"
-    balance: float = 0.0
+    balance: FiniteFloat = 0.0
     notes: Optional[str] = None
 
 
@@ -295,7 +302,7 @@ Priority = Literal["low", "medium", "high"]
 
 class GoalIn(BaseModel):
     name: str = Field(min_length=1, max_length=200)
-    target_amount: float = Field(gt=0)
+    target_amount: FiniteFloat = Field(gt=0)
     deadline: Optional[str] = None  # AAAA-MM-DD
     goal_type: GoalType = "savings"
     priority: Priority = "medium"
@@ -304,7 +311,7 @@ class GoalIn(BaseModel):
 
 
 class ContributionIn(BaseModel):
-    amount: float = Field(gt=0)
+    amount: FiniteFloat = Field(gt=0)
 
 
 @router.get("/goals")

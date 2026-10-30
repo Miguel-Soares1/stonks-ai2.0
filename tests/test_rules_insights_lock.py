@@ -241,6 +241,21 @@ class TestLock:
         lock.set_pin("", current_pin="5678")
         assert not lock.enabled()
 
+    def test_changing_the_pin_has_the_same_backoff(self, lock):
+        """Sem isso, dava para chutar o PIN pela troca, sem espera."""
+        lock.set_pin("1234")
+        for _ in range(lock.FREE_ATTEMPTS + 1):
+            with pytest.raises(lock.LockError):
+                lock.set_pin("", current_pin="9999", now=50.0)
+        with pytest.raises(lock.LockError) as err:
+            lock.set_pin("", current_pin="1234", now=51.0)
+        assert err.value.status == 429 and lock.enabled()
+        with pytest.raises(lock.LockError) as err:
+            lock.unlock("1234", now=51.0)  # a espera é uma só para as duas rotas
+        assert err.value.status == 429
+        lock.set_pin("", current_pin="1234", now=60.0)
+        assert not lock.enabled()
+
     @pytest.mark.parametrize("pin", ["123", "123456789", "12a4", ""])
     def test_invalid_pin(self, lock, pin):
         if pin == "":
@@ -260,6 +275,9 @@ def test_api_blocks_data_while_locked(temp_db, lock, monkeypatch):  # noqa: F811
     with TestClient(api.app, base_url="http://127.0.0.1") as c:
         assert c.get("/api/transactions").status_code == 423
         assert c.get("/api/boot").json()["lock"]["locked"] is True
+        # Trocar o PIN ou o tempo de bloqueio só desbloqueado
+        assert c.put("/api/lock/pin", json={"new_pin": "", "current_pin": "1111"}).status_code == 423
+        assert c.put("/api/lock/timeout", json={"minutes": 0}).status_code == 423
         assert c.post("/api/lock/unlock", json={"pin": "1111"}).status_code == 401
         assert c.post("/api/lock/unlock", json={"pin": "2468"}).status_code == 200
         assert c.get("/api/transactions").status_code == 200

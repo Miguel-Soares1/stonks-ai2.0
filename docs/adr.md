@@ -534,7 +534,7 @@ A chave de uma IA na nuvem era salva em texto puro no `config.yaml` (Lição #5 
 
 ### Decisão
 - **Chave da IA:** vai para o cofre do sistema via `keyring` (Gerenciador de Credenciais no Windows). O `config.yaml` guarda só o marcador `@keyring`. Referências `${VARIAVEL}` continuam no config, porque não são segredo. Chaves antigas em texto puro são migradas ao abrir o app (`stonks_ai/credentials.py`). Sem cofre disponível (Linux sem serviço de chaves, Streamlit Cloud), volta a salvar no config.
-- **PIN opcional:** hash scrypt com sal no config. Com PIN, o **middleware da API** responde `423` a qualquer rota de dados até o desbloqueio; só `/api/boot`, `/api/status` e `/api/lock/*` ficam livres. O desbloqueio vive só na memória (reabrir o app pede o PIN) e expira após um tempo sem uso (5 min a 1 h, ou só ao abrir). Erros seguidos aumentam a espera (5 s, 10 s, 20 s... até 5 min). Código em `desktop/lock.py`.
+- **PIN opcional:** hash scrypt com sal no config. Com PIN, o **middleware da API** responde `423` a qualquer rota de dados até o desbloqueio; só `/api/boot`, `/api/status`, `GET /api/lock`, `/api/lock/unlock` e `/api/lock/lock` ficam livres (trocar o PIN e o tempo de bloqueio exige estar desbloqueado). O desbloqueio vive só na memória (reabrir o app pede o PIN) e expira após um tempo sem uso (5 min a 1 h, ou só ao abrir). Erros seguidos aumentam a espera (5 s, 10 s, 20 s... até 5 min), contando também o PIN atual errado ao trocar ou remover o PIN. Código em `desktop/lock.py`.
 
 ### Alternativas Consideradas
 | Alternativa | Prós | Contras |

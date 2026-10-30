@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional
 
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, FiniteFloat
 
 from stonks_ai.collectors.finance import b3_importer
 from stonks_ai.collectors.finance.base import FinanceDataError
@@ -23,10 +23,10 @@ class OperationIn(BaseModel):
     ticker: str = Field(min_length=1, max_length=20)
     kind: Kind
     date: date
-    quantity: float = Field(default=0, ge=0)
-    price: float = Field(default=0, ge=0)
-    fees: float = Field(default=0, ge=0)
-    amount: float = Field(default=0, ge=0)
+    quantity: FiniteFloat = Field(default=0, ge=0)
+    price: FiniteFloat = Field(default=0, ge=0)
+    fees: FiniteFloat = Field(default=0, ge=0)
+    amount: FiniteFloat = Field(default=0, ge=0)
     notes: Optional[str] = Field(default=None, max_length=500)
 
 

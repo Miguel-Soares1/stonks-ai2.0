@@ -92,7 +92,7 @@ Mantenha `AppVersion` do `.iss` igual à versão do `pyproject.toml`.
 | Cabeçalhos | Content-Security-Policy restrita (só scripts do próprio app, nada externo), `nosniff`, sem `Referer`, sem cache. |
 | Janela em modo privado | A WebView não grava cache, cookies nem histórico das páginas em disco. |
 | Respostas da IA | O texto é escapado antes de virar HTML; uma resposta maliciosa não consegue injetar scripts. |
-| Bloqueio por PIN | Opcional (Ajustes). Com PIN, a API responde 423 a qualquer rota de dados até o PIN ser digitado, e bloqueia de novo após um tempo sem uso (5 min a 1 h, ou só ao abrir). O PIN fica como hash scrypt com sal; erros seguidos aumentam a espera. Não criptografa o banco: protege o app aberto, não os arquivos. Esqueceu o PIN? Com o app fechado, apague `pin_hash` em `config.yaml`. |
+| Bloqueio por PIN | Opcional (Ajustes). Com PIN, a API responde 423 a qualquer rota de dados até o PIN ser digitado, e bloqueia de novo após um tempo sem uso (5 min a 1 h, ou só ao abrir). O PIN fica como hash scrypt com sal; erros seguidos (ao desbloquear ou ao trocar o PIN) aumentam a espera; trocar o PIN só com o app desbloqueado. Não criptografa o banco: protege o app aberto, não os arquivos. Esqueceu o PIN? Com o app fechado, apague `pin_hash` em `config.yaml`. |
 | Ocultar valores | O botão de olho no topo troca todos os valores pessoais por `R$ ••••`, inclusive nas respostas da IA. |
 | IA só local | A IA roda no Ollama, no seu computador: perguntas, cotações e resumos do mês não saem dele. Não há chave de API para guardar (ADR 025). |
 | Backup | Cópia automática semanal (guarda as 8 últimas) em `backups/` dentro da pasta de dados, mais backup manual e restauração em Ajustes. Restaurar salva antes uma cópia do estado atual. |

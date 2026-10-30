@@ -12,6 +12,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -30,7 +31,8 @@ FRONTEND_DIR = Path(__file__).resolve().parent / "frontend"
 # ficam abertas: isso só acontece rodando a API à mão em modo desenvolvimento.
 API_TOKEN = os.environ.get("STONKS_API_TOKEN", "")
 TOKEN_HEADER = "x-stonks-token"
-LOCK_FREE_PATHS = {"/api/status", "/api/boot"}
+# Liberadas com o app bloqueado. Trocar o PIN e o tempo de bloqueio não: só desbloqueado.
+LOCK_FREE_PATHS = {"/api/status", "/api/boot", "/api/lock", "/api/lock/unlock", "/api/lock/lock"}
 
 SECURITY_HEADERS = {
     # Só scripts e estilos do próprio app; nenhum recurso externo; não pode ser embutido em outro site
@@ -83,8 +85,8 @@ async def protect(request: Request, call_next):
         sent = request.headers.get(TOKEN_HEADER, "")
         if not secrets.compare_digest(sent.encode(), API_TOKEN.encode()):
             return JSONResponse(status_code=401, content={"detail": "Acesso negado."}, headers=SECURITY_HEADERS)
-    # Com PIN, os dados só saem depois de desbloquear; status e as rotas do bloqueio ficam livres
-    if path.startswith("/api/") and path not in LOCK_FREE_PATHS and not path.startswith("/api/lock"):
+    # Com PIN, os dados só saem depois de desbloquear; status e desbloquear ficam livres
+    if path.startswith("/api/") and path not in LOCK_FREE_PATHS:
         if lock.is_locked():
             return JSONResponse(status_code=423, content={"detail": "App bloqueado. Digite o PIN."}, headers=SECURITY_HEADERS)
         lock.touch()
@@ -101,6 +103,13 @@ for module in (finance, market, portfolio, reports, assistant, settings):
 def agent_error(_: Request, exc: AgentError) -> JSONResponse:
     """Erros de regra de negócio dos agentes viram 400 com a mensagem original."""
     return JSONResponse(status_code=400, content={"detail": str(exc)})
+
+
+@app.exception_handler(RequestValidationError)
+def validation_error(_: Request, exc: RequestValidationError) -> JSONResponse:
+    """422 sem repetir o valor recebido: um número infinito nem cabe em JSON (viraria erro 500)."""
+    errors = [{k: e[k] for k in ("loc", "msg", "type") if k in e} for e in exc.errors()]
+    return JSONResponse(status_code=422, content={"detail": errors})
 
 
 # Montado por último para não capturar as rotas /api

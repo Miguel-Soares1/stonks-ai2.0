@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, FiniteFloat
 
 from desktop.state import financial_agent
 from desktop.streaming import require_llm, stream_text
@@ -107,11 +107,11 @@ def asset_analysis(ticker: str):
 
 class WatchlistIn(BaseModel):
     ticker: str = Field(min_length=1, max_length=20)
-    target_price: Optional[float] = Field(default=None, gt=0)
+    target_price: Optional[FiniteFloat] = Field(default=None, gt=0)
 
 
 class TargetIn(BaseModel):
-    target_price: Optional[float] = Field(default=None, gt=0)
+    target_price: Optional[FiniteFloat] = Field(default=None, gt=0)
 
 
 def _watchlist_row(item: Dict[str, Any]) -> Dict[str, Any]:
