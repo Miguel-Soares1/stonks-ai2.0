@@ -350,14 +350,12 @@ Os testes rodam a cada push no GitHub Actions (`.github/workflows/testes.yml`), 
 - [x] **IA só local** — IAs na nuvem (DeepSeek, OpenAI) removidas: gratuito e nada sai do computador (ADR 025)
 - [x] **IA que consulta o app** — Cotações, indicadores, gastos, contas, carteira, metas, orçamento, watchlist e calculadora no chat; modelo padrão `qwen2.5:3b`, escolhido por medição (ADR 026)
 - [x] **IA que lança no app, com confirmação** — "gastei 45 no iFood", "guardei 300 na meta da viagem", "adiciona a WEGE3 na watchlist": a IA prepara e a tela mostra um cartão com Confirmar; nada é gravado antes do clique (ADR 027)
+- [x] **Operações da carteira pelo chat** — "comprei 100 PETR4 a 38", "vendi 50 VALE3 a 61,20", "recebi 32 de dividendos da TAEE11": mesmo cartão com Confirmar, conferido com as regras da tela da Carteira (ADR 028)
 
-### 🔜 Próximos
-Escolher entre os itens de "Depois".
-
-### 📋 Depois
-- [ ] **Relatórios em PDF** — Se o Excel não bastar
-- [ ] **Criptografar o banco** — Protege os dados de verdade; o PIN só protege a tela
-- [ ] **Windows Hello** — Biometria no lugar do PIN
+### 🔜 Próximos (nesta ordem)
+1. [ ] **Criptografar o banco** — Protege os dados de verdade; o PIN só protege a tela
+2. [ ] **Windows Hello** — Biometria no lugar do PIN
+3. [ ] **Relatórios em PDF** — Se o Excel não bastar
 
 ### 🚫 Descartados (por enquanto)
 O projeto é **gratuito e sem custo para manter**: nada que dependa de pagamento entra no roadmap.

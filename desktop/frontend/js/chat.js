@@ -33,6 +33,7 @@ const ENDPOINTS = {
   transacao: () => "/api/transactions",
   meta: (p) => `/api/goals/${Number(p.id)}/contribute`,
   watchlist: () => "/api/watchlist",
+  operacao: () => "/api/portfolio/operations",
 };
 
 function cell([, value, currency]) {

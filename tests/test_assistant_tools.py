@@ -305,6 +305,88 @@ def test_watchlist_proposal_checks_the_asset(toolbox):
     assert "já está na watchlist" in toolbox.run("adicionar_watchlist", {"ticker": "WEGE3"})["erro"]
 
 
+def test_portfolio_operation_is_only_proposed(toolbox):
+    from stonks_ai.models.investment import InvestmentOperation
+
+    p = toolbox.run("lancar_operacao", {"ticker": "petr4", "quantidade": "1.000", "preco": "57,90"})["_proposta"]
+    assert p["tipo"] == "operacao" and p["titulo"] == "Lançar na carteira"
+    assert p["corpo"] == {"ticker": "PETR4", "kind": "buy", "date": "2026-10-21", "quantity": 1000,
+                          "price": 57.9, "fees": 0.0, "amount": 57900}
+    assert ["Quantidade", "1.000"] in p["linhas"] and ["Fica com", "1.000"] in p["linhas"]
+    assert not any(r[0] == "Atenção" for r in p["linhas"])  # perto da cotação (58,21)
+    # Total em vez do preço de uma cota; taxas
+    p = toolbox.run("lancar_operacao", {"ticker": "PETR4", "quantidade": 100, "total": 5800, "taxas": 4.9})["_proposta"]
+    assert p["corpo"]["price"] == 58 and p["corpo"]["fees"] == 4.9
+    # Provento: só o valor recebido
+    p = toolbox.run("lancar_operacao", {"ticker": "TAEE11", "tipo": "dividendo", "total": "32,40"})["_proposta"]
+    assert p["corpo"]["kind"] == "dividend" and p["corpo"]["amount"] == 32.4 and p["corpo"]["quantity"] == 0
+    with db.session() as s:
+        assert s.query(InvestmentOperation).count() == 0   # nada gravado sem o usuário confirmar
+
+
+def test_portfolio_operation_checks_like_the_screen(toolbox):
+    from stonks_ai.utils import portfolio
+
+    assert "Falta o preço" in toolbox.run("lancar_operacao", {"ticker": "PETR4", "quantidade": 100})["erro"]
+    assert "Falta a quantidade" in toolbox.run("lancar_operacao", {"ticker": "PETR4", "preco": 38})["erro"]
+    assert "Falta o valor recebido" in toolbox.run("lancar_operacao", {"ticker": "TAEE11", "tipo": "jcp"})["erro"]
+    # Venda maior que a posição: a mesma mensagem da tela, antes de mostrar o cartão
+    assert "não dá para vender" in toolbox.run(
+        "lancar_operacao", {"ticker": "PETR4", "tipo": "venda", "quantidade": 10, "preco": 58})["erro"]
+    portfolio.add_operation("PETR4", "buy", date(2026, 10, 1), quantity=100, price=40)
+    p = toolbox.run("lancar_operacao", {"ticker": "PETR4", "tipo": "venda", "quantidade": 30, "preco": 58})["_proposta"]
+    assert ["Fica com", "70"] in p["linhas"]
+    # Preço 100 vezes a cotação numa compra recente: provavelmente é o total
+    p = toolbox.run("lancar_operacao", {"ticker": "PETR4", "quantidade": 100, "preco": 5821})["_proposta"]
+    assert any(r[0] == "Atenção" and "R$ 58,21" in r[1] for r in p["linhas"])
+    # Compra antiga não compara com a cotação de hoje
+    p = toolbox.run("lancar_operacao", {"ticker": "PETR4", "quantidade": 100, "preco": 15, "data": "2020-03-20"})
+    assert not any(r[0] == "Atenção" for r in p["_proposta"]["linhas"])
+
+
+def test_trade_sentences_become_portfolio_operations():
+    # O modelo mandou como gasto: a frase fala em comprar um ativo
+    call = normalize_call({"name": "lancar_transacao", "arguments": {"descricao": "PETR4", "valor": 3800}},
+                          "comprei 100 PETR4 a 38", TODAY)
+    assert call["name"] == "lancar_operacao"
+    assert call["arguments"] | {} == {"ticker": "PETR4", "total": 3800, "tipo": "compra", "quantidade": "100",
+                                      "preco": "38"}
+    # O tipo da frase vale mais que o do modelo; quantidade e preço completados
+    call = normalize_call({"name": "lancar_operacao", "arguments": {"ticker": "HGLG11", "tipo": "compra"}},
+                          "vendi 50 cotas do HGLG11 a 160,50 cada", TODAY)
+    assert call["arguments"] == {"ticker": "HGLG11", "tipo": "venda", "quantidade": "50", "preco": "160,50"}
+    # Dividendo que o modelo mandou como aporte em meta
+    call = normalize_call({"name": "aportar_meta", "arguments": {"meta": "dividendos", "valor": 32.4}},
+                          "recebi 32,40 de dividendos da TAEE11", TODAY)
+    assert call == {"name": "lancar_operacao", "arguments": {"ticker": "TAEE11", "total": 32.4, "tipo": "dividendo"}}
+    # Cripto pelo nome; o que o modelo já mandou não é trocado
+    call = normalize_call({"name": "lancar_operacao", "arguments": {"ticker": "BTC", "total": 4100}},
+                          "comprei 0,01 bitcoin pagando 4.100 no total", TODAY)
+    assert call["arguments"]["quantidade"] == "0,01" and "preco" not in call["arguments"]
+    # Total que o modelo mandou como preço; dividendo mandado como "1 cota a 32,40" (erros medidos do qwen2.5:3b)
+    call = normalize_call({"name": "lancar_operacao", "arguments": {"ticker": "BTC", "preco": 4100, "quantidade": 0.01}},
+                          "comprei 0,01 bitcoin pagando 4.100 no total", TODAY)
+    assert call["arguments"] == {"ticker": "BTC", "quantidade": 0.01, "total": "4.100", "tipo": "compra"}
+    call = normalize_call({"name": "lancar_operacao", "arguments": {"ticker": "TAEE11", "tipo": "dividendo",
+                                                                    "quantidade": 1, "preco": 32.4}},
+                          "recebi 32,40 de dividendos da TAEE11", TODAY)
+    assert call["arguments"] == {"ticker": "TAEE11", "tipo": "dividendo", "total": 32.4}
+    call = normalize_call({"name": "lancar_operacao", "arguments": {"ticker": "MXRF11", "quantidade": 100, "preco": 0.1}},
+                          "recebi rendimento de 0,10 por cota em 100 cotas do MXRF11", TODAY)
+    assert call["arguments"]["total"] == 10
+    # "ontem" na frase vale mais que a data calculada pelo modelo
+    call = normalize_call({"name": "lancar_transacao", "arguments": {"descricao": "Uber ontem", "valor": 23.9,
+                                                                     "data": "2026-10-21"}},
+                          "lança um uber de 23,90 ontem", TODAY)
+    assert call["arguments"]["data"] == "ontem" and call["arguments"]["descricao"] == "Uber"
+    # Gasto comum continua gasto; pedido de compra não dispara a cotação automática
+    gasto = {"name": "lancar_transacao", "arguments": {"descricao": "iFood", "valor": 45}}
+    assert normalize_call(gasto, "gastei 45 no ifood", TODAY) == gasto
+    assert prefetch_calls([{"role": "user", "content": "comprei 100 PETR4 a 38"}]) == []
+    assert prefetch_calls([{"role": "user", "content": "vale a pena comprar PETR4?"}]) == [
+        {"name": "cotacao", "arguments": {"ticker": "PETR4"}}]
+
+
 def test_invented_date_is_dropped():
     call = {"name": "lancar_transacao", "arguments": {"descricao": "iFood", "valor": 45, "data": "2023-10-21"}}
     assert "data" not in normalize_call(call, "gastei 45 no ifood", TODAY)["arguments"]

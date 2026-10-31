@@ -25,7 +25,7 @@ import httpx
 from stonks_ai.config import config
 from stonks_ai.llm.factory import create_llm_client
 from stonks_ai.llm.prompts import build_chat_system_prompt, chat_query_from_messages
-from stonks_ai.llm.tools import TOOLS, _date_arg, build_convo, normalize_call, prefetch_calls, tools_prompt
+from stonks_ai.llm.tools import TOOLS, _amount, _date_arg, build_convo, normalize_call, prefetch_calls, tools_prompt
 
 ROOT = Path(__file__).parent
 CASES = ROOT / "casos_ferramentas.jsonl"
@@ -48,9 +48,10 @@ def _matches(call: Dict[str, Any], want: Dict[str, Any]) -> bool:
         if key == "ticker":
             if _plain(got).upper().replace("-USD", "") != value:
                 return False
-        elif key in ("valor", "preco_alvo"):  # número: 23.9, "23,90" e "R$ 23,90" valem
+        elif key in ("valor", "preco_alvo", "quantidade", "preco", "total", "taxas"):
+            # número: 23.9, "23,90", "R$ 23,90" e "1.000" valem, como a ferramenta lê
             try:
-                if abs(float(str(got).replace("R$", "").replace(",", ".")) - value) > 0.005:
+                if abs(_amount(got, digits=8) - value) > 0.005:
                     return False
             except (TypeError, ValueError):
                 return False

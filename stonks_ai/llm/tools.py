@@ -5,7 +5,7 @@ O modelo recebe a lista de ferramentas (TOOLS), decide se precisa de alguma, o a
 (Toolbox) e devolve o resultado; o modelo então responde com os números de verdade.
 
 Nenhuma ferramenta muda dados. As de lançamento (WRITE_TOOLS: transação, aporte em meta,
-watchlist) só montam uma proposta; a tela mostra com Confirmar e Cancelar, e quem grava é a
+watchlist, operação da carteira) só montam uma proposta; a tela mostra com Confirmar e Cancelar, e quem grava é a
 rota de sempre do app quando o usuário confirma (ADR 027).
 
 Os resultados são curtos e já formatados ("R$ 1.234,56", "+1,5%"): modelos pequenos erram
@@ -36,7 +36,7 @@ PROPOSAL_MARK = "\x1d"
 # O texto do modelo perde as marcas: senão ele (ou uma descrição de extrato que ele repete)
 # poderia montar um cartão de Confirmar que mostra uma coisa e grava outra
 _UNMARK = str.maketrans("", "", STATUS_MARK + PROPOSAL_MARK)
-WRITE_TOOLS = {"lancar_transacao", "aportar_meta", "adicionar_watchlist"}
+WRITE_TOOLS = {"lancar_transacao", "aportar_meta", "adicionar_watchlist", "lancar_operacao"}
 PENDING = "Proposta mostrada na tela. AINDA NÃO FOI LANÇADO: o usuário precisa clicar em Confirmar."
 MAX_ROUNDS = 3
 MAX_ITEMS = 10
@@ -118,6 +118,20 @@ TOOLS = [
             **_TICKER,
             "preco_alvo": {"type": "number", "description": "Preço-alvo, só se o usuário disser"},
         }, ["ticker"]),
+    _fn("lancar_operacao", "Prepara uma operação na CARTEIRA de investimentos para o usuário confirmar na tela: "
+        "compra ou venda de ação, FII, ETF, BDR ou criptomoeda, ou provento recebido. Use para: 'comprei 100 "
+        "PETR4 a 38', 'vendi 50 VALE3 a 61,20', 'comprei 0,01 bitcoin pagando 4.100 no total' e 'recebi 32 de "
+        "dividendos da TAEE11' (tipo=dividendo). Gasto do dia a dia é lancar_transacao.", {
+            **_TICKER,
+            "tipo": {"type": "string", "enum": ["compra", "venda", "dividendo", "jcp", "rendimento"],
+                     "description": "Padrão: compra"},
+            "quantidade": {"type": "number", "description": "Quantas cotas ou unidades (compra e venda)"},
+            "preco": {"type": "number", "description": "Preço de UMA cota em reais (compra e venda)"},
+            "total": {"type": "number", "description": "Valor total, se o usuário disser o total em vez do preço "
+                      "de uma cota. Em dividendo, jcp e rendimento: o valor recebido"},
+            "taxas": {"type": "number", "description": "Taxas e corretagem, só se o usuário disser"},
+            "data": {"type": "string", "description": "AAAA-MM-DD, 'hoje' ou 'ontem'. Só se o usuário disser a data"},
+        }, ["ticker"]),
 ]
 
 STATUS_LABELS = {
@@ -134,6 +148,7 @@ STATUS_LABELS = {
     "lancar_transacao": "lançamento",
     "aportar_meta": "aporte na meta",
     "adicionar_watchlist": "watchlist",
+    "lancar_operacao": "operação na carteira",
 }
 
 TOOLS_PROMPT = """
@@ -152,9 +167,9 @@ DADOS DO APP: você tem ferramentas que consultam dados reais e atuais do app. H
   ferramenta devolveu. Se ela devolver "erro", explique o problema em uma frase.
 - Escreva contas e fórmulas em texto simples (1.000 × 1,01¹² = 1.126,83), nunca em LaTeX.
 - Pedido para lançar, registrar ou anotar um gasto ou receita: use lancar_transacao. Para guardar
-  dinheiro numa meta: aportar_meta. Para acompanhar um ativo: adicionar_watchlist. Elas só
-  preparam: diga em uma frase o que preparou e que falta confirmar no botão abaixo. Nunca diga
-  que já lançou.
+  dinheiro numa meta: aportar_meta. Para acompanhar um ativo: adicionar_watchlist. Compra, venda
+  ou provento de um investimento: lancar_operacao. Elas só preparam: diga em uma frase o que
+  preparou e que falta confirmar no botão abaixo. Nunca diga que já lançou.
 """
 
 
@@ -202,8 +217,11 @@ def _pick(term: Any, names: List[str]) -> List[str]:
     return exact or [n for n in names if t in _plain(n) or (_plain(n) and _plain(n) in t)]
 
 
-def _amount(raw: Any) -> float:
-    """Valor positivo em reais: aceita 45.9, "45,90", "R$ 1.200,00" e -45 (o sinal vem do tipo)."""
+def _amount(raw: Any, digits: int = 2, what: str = "O valor") -> float:
+    """Valor positivo em reais: aceita 45.9, "45,90", "R$ 1.200,00" e -45 (o sinal vem do tipo).
+
+    digits: casas decimais (8 para quantidade e preço de cripto); what: o nome na mensagem de erro.
+    """
     if isinstance(raw, (int, float)) and not isinstance(raw, bool):
         value = float(raw)
     else:
@@ -213,11 +231,21 @@ def _amount(raw: Any) -> float:
         try:
             value = float(text)
         except ValueError:
-            raise ValueError(f"'{raw}' não é um valor em reais.")
-    value = round(abs(value), 2)
+            raise ValueError(f"'{raw}' não é um número ({what.lower()}).")
+    value = round(abs(value), digits)
     if not 0 < value < 1e9:
-        raise ValueError("O valor precisa ser maior que zero.")
+        raise ValueError(f"{what} precisa ser maior que zero.")
     return value
+
+
+def _given(raw: Any) -> bool:
+    return raw not in (None, "", 0, "0", "null", "none")
+
+
+def _qty(value: float) -> str:
+    """Quantidade em português, sem zeros sobrando: 1.000, 0,015."""
+    text = f"{value:,.8f}".rstrip("0").rstrip(".")
+    return text.replace(",", "_").replace(".", ",").replace("_", ".")
 
 
 def _date_arg(raw: Any, today: date) -> date:
@@ -555,12 +583,155 @@ class Toolbox:
             done=f"{ticker} adicionada à watchlist.",
             summary=f"{ticker} na watchlist" + (f" com preço-alvo de {_money(target, q.currency)}" if target else ""))
 
+    def _tool_lancar_operacao(self, args: Dict[str, Any]) -> Dict[str, Any]:
+        from stonks_ai.models.investment import INCOME_KINDS, OPERATION_KINDS
+        from stonks_ai.utils import portfolio
+
+        ticker = self._ticker(args)
+        kind = _OPERATION_KINDS.get(_plain(args.get("tipo")) or "compra")
+        if kind is None:
+            raise ValueError("Tipo de operação não reconhecido: use compra, venda, dividendo, jcp ou rendimento.")
+        when = _date_arg(args.get("data"), self._today())
+        total = _amount(args["total"], what="O total") if _given(args.get("total")) else None
+        quantity = price = fees = amount = 0.0
+        if kind in INCOME_KINDS:
+            raw = args.get("total") if _given(args.get("total")) else args.get("valor") or args.get("preco")
+            if not _given(raw):
+                raise ValueError("Falta o valor recebido.")
+            amount = _amount(raw, what="O valor recebido")
+        else:
+            if not _given(args.get("quantidade")):
+                raise ValueError("Falta a quantidade de cotas (ou de unidades, em cripto).")
+            quantity = _amount(args["quantidade"], digits=8, what="A quantidade")
+            if _given(args.get("preco")):
+                price = _amount(args["preco"], digits=8, what="O preço")
+            elif total:
+                price = round(total / quantity, 8)
+            else:
+                raise ValueError("Falta o preço de uma cota (ou o total pago). Pergunte ao usuário.")
+            if _given(args.get("taxas")):
+                fees = _amount(args["taxas"], what="As taxas")
+        # As mesmas regras da tela (código aceito, data, venda maior que a posição): o Confirmar não falha
+        c = portfolio.check_operation(ticker, kind, when, quantity=quantity, price=price, fees=fees, amount=amount)
+        ticker, label = c["ticker"], OPERATION_KINDS[kind]
+
+        rows: List[list] = [["Ativo", ticker], ["Operação", label]]
+        if kind in INCOME_KINDS:
+            rows.append(["Valor recebido", c["amount"], "BRL"])
+            summary = f"{label.lower()} de {brl(c['amount'])} de {ticker}"
+        else:
+            have = portfolio.held_quantity(ticker)
+            after = have + quantity if kind == "buy" else have - quantity
+            rows += [["Quantidade", _qty(quantity)], ["Preço de uma cota", price, "BRL"],
+                     ["Total", c["amount"], "BRL"]]
+            if fees:
+                rows.append(["Taxas", fees, "BRL"])
+            rows.append(["Fica com", _qty(after)])
+            summary = f"{label.lower()} de {_qty(quantity)} {ticker} a {brl(price)} (total {brl(c['amount'])})"
+            warning = self._price_warning(ticker, price, when)
+            if warning:
+                rows.append(["Atenção", warning])
+        rows.append(["Data", when.strftime("%d/%m/%Y")])
+        return _propose(
+            "operacao", "Lançar na carteira", rows,
+            {"ticker": ticker, "kind": kind, "date": when.isoformat(), "quantity": c["quantity"],
+             "price": c["price"], "fees": c["fees"], "amount": c["amount"]},
+            done=f"Lançado na carteira: {label.lower()} de {ticker}.",
+            summary=f"{summary}, em {when.strftime('%d/%m/%Y')}")
+
+    def _price_warning(self, ticker: str, price: float, when: date) -> Optional[str]:
+        """Preço longe da cotação numa operação recente: talvez o usuário tenha dito o total."""
+        from stonks_ai.collectors import crypto
+
+        if (self._today() - when).days > 31:
+            return None  # cotação de hoje não diz nada sobre uma compra antiga
+        try:
+            now = crypto.get_quote(ticker).price if crypto.is_crypto(ticker) else self.financial.get_quote(ticker).price
+        except Exception:  # sem internet: propõe sem o aviso
+            return None
+        if now and not 0.5 <= price / now <= 2:
+            return f"o preço está longe da cotação de hoje ({brl(now)}). Confira se é o preço de uma cota."
+        return None
+
+
+_OPERATION_KINDS = {"compra": "buy", "venda": "sell", "dividendo": "dividend", "dividendos": "dividend",
+                    "jcp": "jcp", "juros sobre capital proprio": "jcp", "rendimento": "income",
+                    "rendimentos": "income"}
+
 
 _MONTH_TOOLS = {"resumo_do_mes", "transacoes", "orcamento"}
 _LAST_MONTH = re.compile(r"m[eê]s passado|m[eê]s anterior|[uú]ltimo m[eê]s", re.I)
 _RECEIVED = re.compile(r"\b(recebi|recebemos|ganhei|caiu|entrou)\b", re.I)
 _DATE_WORDS = re.compile(r"ontem|\bdia\s+\d|\d{1,2}/\d{1,2}|\d{4}-\d{2}|segunda|ter[cç]a|quarta|quinta|sexta|"
                          r"s[aá]bado|domingo|" + "|".join(MONTHS), re.I)
+# Operação da carteira contada na frase ("comprei 100 PETR4 a 38", "recebi 32 de dividendos da TAEE11")
+_KIND_WORDS = [("venda", re.compile(r"\b(vendi|vendemos|venda)\b", re.I)),
+               ("compra", re.compile(r"\b(comprei|compramos|compra)\b", re.I)),
+               ("jcp", re.compile(r"\bjcp\b|juros sobre (o )?capital", re.I)),
+               ("dividendo", re.compile(r"dividend", re.I)),
+               ("rendimento", re.compile(r"rendimento|provento", re.I))]
+_NUMBER = r"(\d[\d.]*(?:,\d+)?)"
+
+
+def _trade_kind(question: str) -> Optional[str]:
+    """Tipo de operação que a frase diz, se for um só."""
+    kinds = [k for k, rx in _KIND_WORDS if rx.search(question)]
+    return kinds[0] if len(kinds) == 1 else None
+
+
+def _asset_match(question: str, ticker: str) -> Optional["re.Match"]:
+    """Onde o ativo aparece na frase: o código ou o nome da cripto."""
+    names = [ticker] + [n for n, s in _CRYPTO_NAMES.items() if s == ticker]
+    return next((m for n in names for m in [re.search(rf"\b{re.escape(n)}\b", question, re.I)] if m), None)
+
+
+def _trade_numbers(question: str, ticker: str) -> Dict[str, str]:
+    """Quantidade antes do ativo e preço depois ("100 PETR4 a 38", "50 cotas do HGLG11 a 160 cada")."""
+    m = _asset_match(question, ticker)
+    if not m:
+        return {}
+    out = {}
+    qty = re.search(_NUMBER + r"\s*(?:cotas?|a[cç][oõ]es|unidades?|pap[eé]is)?\s*(?:(?:de|d[ao]s?)\s+)?$",
+                    question[:m.start()], re.I)
+    if qty:
+        out["quantidade"] = qty.group(1)
+    after = question[m.end():]
+    price = (re.match(r"\s*(?:a|@)\s*(?:R\$\s*)?" + _NUMBER, after, re.I)
+             or re.search(r"(?:R\$\s*)?" + _NUMBER + r"\s*(?:reais\s+)?(?:cada|por cota|por a[cç][aã]o)", after, re.I))
+    if price:
+        out["preco"] = price.group(1)
+    return out
+
+
+_RELATIVE_DAY = re.compile(r"\b(hoje|ontem|anteontem)\b", re.I)
+_TOTAL = re.compile(r"(?:R\$\s*)?" + _NUMBER + r"\s*(?:reais\s+)?(?:no total|ao todo|de total)"
+                    r"|\btotal\s+(?:de\s+)?(?:R\$\s*)?" + _NUMBER, re.I)
+_INCOME_TYPES = {"dividendo", "jcp", "rendimento"}
+
+
+def _num_or_none(raw: Any) -> Optional[float]:
+    try:
+        return _amount(raw, digits=8) if _given(raw) else None
+    except ValueError:
+        return None
+
+
+def _fix_operation(args: Dict[str, Any], question: str) -> None:
+    """Total e provento que o qwen2.5:3b manda como preço de uma cota (evals/tools_eval.py, op-04, op-05)."""
+    m = _TOTAL.search(question)
+    if m:
+        total = m.group(1) or m.group(2)
+        if _num_or_none(args.get("preco")) == _num_or_none(total):  # "pagando 4.100 no total" não é o preço
+            args.pop("preco", None)
+        if not _given(args.get("total")):
+            args["total"] = total
+    if _plain(args.get("tipo")) in _INCOME_TYPES and not _given(args.get("total")):
+        quantity, price = _num_or_none(args.get("quantidade")), _num_or_none(args.get("preco") or args.get("valor"))
+        if price:  # "1 cota a 32,40" = recebeu 32,40; "100 cotas a 0,50" = recebeu 50
+            args["total"] = round(price * quantity, 2) if quantity and quantity > 1 else price
+    if _plain(args.get("tipo")) in _INCOME_TYPES:
+        for key in ("quantidade", "preco", "valor"):
+            args.pop(key, None)
 
 
 # ── Calculadora ─────────────────────────────────────────────────────────
@@ -611,17 +782,44 @@ def normalize_call(call: Dict[str, Any], question: str = "", today: Optional[dat
     - Mês citado na pergunta ("e em setembro?", "mês passado") que o modelo esqueceu de passar:
       sem ele, a ferramenta devolveria o mês atual.
     - Data de lançamento que a pergunta não cita: modelo pequeno inventa uma do ano em que foi
-      treinado; sem data na pergunta, o lançamento é de hoje.
+      treinado; sem data na pergunta, o lançamento é de hoje. "Ontem" na pergunta vale mais
+      que a data calculada pelo modelo, que às vezes manda a de hoje.
     - "Recebi 3.500 de salário" vira aporte numa meta "salário" no qwen2.5:3b; recebimento sem
       falar de meta é lançamento de receita.
+    - Compra, venda ou provento de um ativo citado na frase é operação da carteira, mesmo que o
+      modelo mande como gasto ou receita; tipo, quantidade e preço que a frase diz completam ou
+      corrigem os argumentos (ADR 028).
     """
     args = call["arguments"].get("parameters")
     args = dict(args if isinstance(args, dict) else call["arguments"])
     if call["name"] == "aportar_meta" and _RECEIVED.search(question) and not re.search(r"\bmeta", question, re.I):
         call = {**call, "name": "lancar_transacao"}
         args = {"descricao": args.get("meta") or "Recebimento", "valor": args.get("valor"), "tipo": "receita"}
-    if call["name"] == "lancar_transacao" and question and not _DATE_WORDS.search(question):
-        args.pop("data", None)
+    assets = assets_in(question) if question else []
+    if call["name"] == "lancar_transacao" and assets and _trade_kind(question):
+        call = {**call, "name": "lancar_operacao"}
+        args = {"ticker": assets[0], "total": args.get("valor"), "data": args.get("data")}
+    if call["name"] == "lancar_operacao" and question:
+        if assets and not _given(args.get("ticker")):
+            args["ticker"] = assets[0]
+        kind = _trade_kind(question)
+        if kind:
+            args["tipo"] = kind
+        ticker = str(args.get("ticker") or "").upper()
+        for key, value in _trade_numbers(question, ticker).items():
+            if not _given(args.get(key)):
+                args[key] = value
+        _fix_operation(args, question)
+    if call["name"] in ("lancar_transacao", "lancar_operacao") and question:
+        if not _DATE_WORDS.search(question):
+            args.pop("data", None)
+        # "ontem" na frase vale mais que a data que o modelo calculou (às vezes a de hoje)
+        day = _RELATIVE_DAY.search(question)
+        if day:
+            args["data"] = day.group(1).lower()
+            if isinstance(args.get("descricao"), str):  # "Uber ontem" -> "Uber"
+                args["descricao"] = re.sub(r"\s*\b(hoje|ontem|anteontem)\b\s*", " ", args["descricao"],
+                                           flags=re.I).strip() or args["descricao"]
     if call["name"] in _MONTH_TOOLS and not args.get("mes") and question:
         today = today or date.today()
         lower = question.lower()
@@ -651,6 +849,8 @@ _CRYPTO_NAMES = {
 _INDICATOR_WORDS = re.compile(r"p\s*/\s*l\b|p\s*/\s*vp|dividend|\bdy\b|yield|\broe\b|margem|indicador|fundament|"
                               r"endividamento|valuation|lpa\b|vpa\b", re.I)
 _WATCHLIST_WORDS = re.compile(r"watch\s?list|acompanha", re.I)
+# "comprei 100 PETR4 a 38": é lançamento na carteira, não pergunta de cotação
+_TRADE_REQUEST = re.compile(r"\b(comprei|compramos|vendi|vendemos|recebi|lan[cç]a|lance|registr[ae]|anot[ae])\b", re.I)
 _FOLLOW_UP = re.compile(r"\b(dela|dele|dessa|desse|desta|deste|ela|ele|essa a[cç][aã]o|esse ativo)\b", re.I)
 MAX_PREFETCH = 3
 
@@ -684,7 +884,8 @@ def prefetch_calls(messages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     if not users:
         return []
     question = users[-1]
-    if _WATCHLIST_WORDS.search(question):  # "adiciona a WEGE3 na watchlist": é pedido, não pergunta
+    # "adiciona a WEGE3 na watchlist", "comprei 100 PETR4": é pedido, não pergunta
+    if _WATCHLIST_WORDS.search(question) or _TRADE_REQUEST.search(question):
         return []
     assets = assets_in(question)
     if not assets and len(users) > 1 and _FOLLOW_UP.search(question):

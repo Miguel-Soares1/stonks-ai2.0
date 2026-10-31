@@ -76,6 +76,21 @@ Duas compras iguais no mesmo dia viram #1 e #2 e continuam duas; o mesmo arquivo
 as mesmas chaves, e o banco ignora as que já existem. Limite: se a B3 mudar algum texto da linha
 (o nome da corretora, por exemplo), a chave muda e a linha entra de novo.
 
+## 3.1. Lançar pelo chat
+
+Frases como "comprei 100 PETR4 a 38", "vendi 50 VALE3 a 61,20", "comprei 0,01 bitcoin pagando 4.100
+no total" ou "recebi 32 de dividendos da TAEE11" viram um cartão com **Confirmar** no chat (ADR 028).
+A IA só prepara; quem grava é o botão, pela mesma rota do formulário da Carteira.
+
+- **As regras são as da tela.** Antes de mostrar o cartão, o app confere o código do ativo, a data (não
+  pode ser futura) e, na venda, se você tem as cotas. Um erro volta para a IA, que explica.
+- **Preço de uma cota ou total.** Se você disser o total, o preço vem da divisão: 4.100 ÷ 0,01 = 410.000
+  por bitcoin. Sem preço nem total, a IA pergunta: o app não usa a cotação do momento como preço pago.
+- **Aviso de preço estranho.** Numa operação dos últimos 31 dias, se o preço ficar a mais do dobro ou
+  a menos da metade da cotação de hoje, o cartão mostra "Atenção": talvez o número seja o total.
+- **"Fica com"** mostra a quantidade depois da operação, para conferir de relance.
+- Desdobramentos, bonificações e grupamentos continuam na tela da Carteira (ou pela importação da B3).
+
 ## 4. Relatório para o Imposto de Renda
 
 O botão **Relatório do IR** da Carteira gera uma planilha do ano-calendário (`stonks_ai/reports.py`),

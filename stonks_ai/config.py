@@ -156,7 +156,7 @@ class Config:
         """
         Obtém um valor da configuração por chaves aninhadas.
 
-        Exemplo: config.get("llm", "model") -> "llama3.2:3b"
+        Exemplo: config.get("llm", "model") -> "qwen2.5:3b"
         """
         current = self._data
         for key in keys:
@@ -172,7 +172,7 @@ class Config:
         """
         Define um valor na configuração por chaves aninhadas.
 
-        Exemplo: config.set("llama3.2:3b", "llm", "model")
+        Exemplo: config.set("qwen2.5:3b", "llm", "model")
         """
         current = self._data
         for key in keys[:-1]:

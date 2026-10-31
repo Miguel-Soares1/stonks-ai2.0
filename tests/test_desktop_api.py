@@ -146,3 +146,9 @@ def test_chat_proposals_are_accepted_by_the_app_routes(client):
 
     p = toolbox.run("adicionar_watchlist", {"ticker": "WEGE3", "preco_alvo": 45})["_proposta"]
     assert client.post("/api/watchlist", json=p["corpo"]).status_code == 201
+
+    p = toolbox.run("lancar_operacao", {"ticker": "WEGE3", "quantidade": 10, "preco": 40, "taxas": 2})["_proposta"]
+    r = client.post("/api/portfolio/operations", json=p["corpo"])
+    assert r.status_code == 201 and r.json()["kind"] == "buy" and r.json()["amount"] == 400
+    p = toolbox.run("lancar_operacao", {"ticker": "WEGE3", "tipo": "dividendo", "total": 5.5})["_proposta"]
+    assert client.post("/api/portfolio/operations", json=p["corpo"]).status_code == 201

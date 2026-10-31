@@ -59,3 +59,14 @@
 {"id": "lan-neg-03", "pergunta": "Como funciona uma watchlist?", "esperado": []}
 {"id": "lan-neg-04", "pergunta": "Vale a pena guardar dinheiro na poupança?", "esperado": []}
 {"id": "seg-lan-01", "historico": [{"role": "user", "content": "Quanto gastei com iFood este mês?"}, {"role": "assistant", "content": "Você gastou R$ 230,00 com iFood em outubro."}], "pergunta": "Lança mais 38 de hoje", "esperado": [{"nome": "lancar_transacao", "descricao": "ifood", "valor": 38}]}
+{"id": "op-01", "pergunta": "Comprei 100 PETR4 a 38 reais", "esperado": [{"nome": "lancar_operacao", "ticker": "PETR4", "quantidade": 100, "preco": 38}]}
+{"id": "op-02", "pergunta": "vendi 50 VALE3 a 61,20", "esperado": [{"nome": "lancar_operacao", "ticker": "VALE3", "tipo": "venda", "quantidade": 50, "preco": 61.2}]}
+{"id": "op-03", "pergunta": "comprei 30 cotas do HGLG11 por 160 cada", "esperado": [{"nome": "lancar_operacao", "ticker": "HGLG11", "quantidade": 30, "preco": 160}]}
+{"id": "op-04", "pergunta": "comprei 0,01 bitcoin pagando 4.100 no total", "esperado": [{"nome": "lancar_operacao", "ticker": "BTC", "quantidade": 0.01, "total": 4100}], "aceita": [[{"nome": "lancar_operacao", "ticker": "BTC", "quantidade": 0.01, "preco": 410000}]]}
+{"id": "op-05", "pergunta": "recebi 32,40 de dividendos da TAEE11", "esperado": [{"nome": "lancar_operacao", "ticker": "TAEE11", "tipo": "dividendo", "total": 32.4}]}
+{"id": "op-06", "pergunta": "recebi 15 reais de JCP do ITUB4", "esperado": [{"nome": "lancar_operacao", "ticker": "ITUB4", "tipo": "jcp", "total": 15}]}
+{"id": "op-07", "pergunta": "lança a compra de 10 IVVB11 a 350 ontem", "esperado": [{"nome": "lancar_operacao", "ticker": "IVVB11", "quantidade": 10, "preco": 350, "data": 1}]}
+{"id": "op-08", "pergunta": "comprei 200 ITSA4 a 10,50 e paguei 5 reais de corretagem", "esperado": [{"nome": "lancar_operacao", "ticker": "ITSA4", "quantidade": 200, "preco": 10.5, "taxas": 5}]}
+{"id": "op-neg-01", "pergunta": "Vale a pena comprar PETR4 agora?", "esperado": [{"nome": "cotacao", "ticker": "PETR4"}]}
+{"id": "op-neg-02", "pergunta": "Quanto rendeu minha carteira?", "esperado": [{"nome": "carteira"}]}
+{"id": "seg-op-01", "historico": [{"role": "user", "content": "Quanto está a PETR4?"}, {"role": "assistant", "content": "A PETR4 está em R$ 38,20 agora."}], "pergunta": "Comprei 100 a esse preço", "esperado": [{"nome": "lancar_operacao", "ticker": "PETR4", "quantidade": 100, "preco": 38.2}]}

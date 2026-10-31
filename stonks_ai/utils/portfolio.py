@@ -201,9 +201,18 @@ def list_operations(ticker: Optional[str] = None) -> List[InvestmentOperation]:
         return q.order_by(InvestmentOperation.date.desc(), InvestmentOperation.id.desc()).all()
 
 
-def add_operation(ticker: str, kind: str, day: date, quantity: float = 0.0, price: float = 0.0,
-                  fees: float = 0.0, amount: float = 0.0, notes: Optional[str] = None) -> InvestmentOperation:
-    """Lança uma operação à mão, com as mesmas regras que valem para a importação."""
+def held_quantity(ticker: str) -> float:
+    """Quantidade que o usuário tem do ativo, pelas operações lançadas."""
+    held = build_positions(list_operations(ticker)).get(normalize_ticker(ticker))
+    return held.quantity if held else 0.0
+
+
+def check_operation(ticker: str, kind: str, day: date, quantity: float = 0.0, price: float = 0.0,
+                    fees: float = 0.0, amount: float = 0.0) -> Dict[str, Any]:
+    """Confere uma operação sem gravar e devolve os campos acertados (os de add_operation).
+
+    A IA usa para só propor o que o botão Confirmar vai conseguir gravar (ADR 028).
+    """
     ticker = normalize_ticker(ticker)
     if not is_supported_ticker(ticker) and not is_crypto(ticker):
         raise PortfolioError(
@@ -231,14 +240,23 @@ def add_operation(ticker: str, kind: str, day: date, quantity: float = 0.0, pric
         amount = round(quantity * price, 2)
 
     if kind == "sell":
-        held = build_positions(list_operations(ticker)).get(ticker)
-        have = held.quantity if held else 0.0
+        have = held_quantity(ticker)
         if quantity > have + EPS:
             held_text = f"{have:.10g} {ticker}" if is_crypto(ticker) else f"{have:g} cotas de {ticker}"
             raise PortfolioError(
                 f"Pelas operações lançadas, você tem {held_text}; não dá para vender "
                 f"{quantity:.10g}. Lance antes as compras que faltam."
             )
+    return {"ticker": ticker, "kind": kind, "day": day, "quantity": quantity, "price": price,
+            "fees": fees, "amount": amount}
+
+
+def add_operation(ticker: str, kind: str, day: date, quantity: float = 0.0, price: float = 0.0,
+                  fees: float = 0.0, amount: float = 0.0, notes: Optional[str] = None) -> InvestmentOperation:
+    """Lança uma operação à mão, com as mesmas regras que valem para a importação."""
+    c = check_operation(ticker, kind, day, quantity=quantity, price=price, fees=fees, amount=amount)
+    ticker, kind, day = c["ticker"], c["kind"], c["day"]
+    quantity, price, fees, amount = c["quantity"], c["price"], c["fees"], c["amount"]
 
     op = InvestmentOperation(
         ticker=ticker, kind=kind, date=datetime(day.year, day.month, day.day),

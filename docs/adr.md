@@ -15,7 +15,7 @@
 Precisávamos de um modelo de linguagem para análise de ações e chat financeiro. As opções incluíam APIs cloud (OpenAI, Anthropic) ou execução local.
 
 ### Decisão
-Optamos por **Ollama** com modelo padrão `llama3.2:3b`, executando localmente.
+Optamos por **Ollama** com modelo padrão `llama3.2:3b`, executando localmente. (Desde o ADR 026 o padrão é `qwen2.5:3b`.)
 
 ### Alternativas Consideradas
 | Alternativa | Prós | Contras |
@@ -886,7 +886,45 @@ Com as ferramentas de leitura (ADR 026), o chat responde com os dados do app, ma
 - ✅ Testes: a proposta é aceita pelas rotas reais; e2e clicando em Confirmar e Cancelar
 - ❌ llama3.2:3b às vezes chama `adicionar_watchlist` quando a pergunta só quer ver a watchlist (a proposta aparece e o usuário cancela)
 - ❌ Em pergunta de seguimento ("lança mais 38 de hoje"), o modelo nem sempre pega o estabelecimento da conversa anterior; o app recusa e a IA pergunta
-- ❌ Ainda não lança operações da carteira (compra e venda de ativos)
+- ❌ Ainda não lança operações da carteira (compra e venda de ativos); feito no ADR 028
+
+---
+
+## ADR 028: A IA prepara operações da carteira
+
+**Status:** ✅ Aceito
+**Data:** 2026-10
+**Tipo:** 🤖 IA
+
+### Contexto
+O ADR 027 deixou a IA preparar gastos, aportes e itens da watchlist, mas compras, vendas e proventos ainda tinham de ser lançados no formulário da Carteira. Uma operação errada pesa mais que um gasto errado: muda o preço médio, o resultado e o relatório do IR. Os erros típicos de um modelo de 3B aqui são confundir o preço de uma cota com o total e mandar a compra de um ativo como gasto comum.
+
+### Decisão
+- **Uma ferramenta nova, `lancar_operacao`** (compra, venda, dividendo, JCP, rendimento), no mesmo esquema do ADR 027: só proposta; quem grava é o botão Confirmar, por `POST /api/portfolio/operations`.
+- **As regras são as da tela.** `portfolio.check_operation()` saiu de `add_operation()` e confere o código, a data e a venda maior que a posição **antes** de o cartão aparecer. Assim, o Confirmar não falha e o erro volta para a IA explicar.
+- **Preço ou total:** com o total e a quantidade, o preço vem da divisão. Sem preço nem total, a ferramenta recusa e a IA pergunta; o app nunca usa a cotação do momento como preço pago.
+- **O cartão ajuda a conferir:** quantidade, preço de uma cota, total, taxas, "Fica com" (posição depois da operação) e, numa operação dos últimos 31 dias com preço a mais do dobro ou a menos da metade da cotação de hoje, uma linha "Atenção".
+- **Correções no código para erros medidos** (`normalize_call`, 11 casos novos em `evals/casos_ferramentas.jsonl`):
+  - compra, venda ou provento de um ativo citado na frase, mandado como `lancar_transacao`, vira `lancar_operacao`;
+  - o tipo que a frase diz ("vendi") vale mais que o do modelo; quantidade e preço que a frase diz ("100 PETR4 a 38", "a 160 cada") completam os que faltam;
+  - "pagando 4.100 no total" mandado como preço vira total; dividendo mandado como "1 cota a 32,40" vira valor recebido;
+  - "ontem" na frase vale mais que a data calculada pelo modelo (valia também para gastos: o qwen mandava a data de hoje);
+  - "comprei 100 PETR4" não dispara a consulta automática de cotação, que é para perguntas.
+- **Fora do chat:** desdobramento, bonificação e grupamento continuam na tela da Carteira e na importação da B3.
+
+### Alternativas Consideradas
+| Alternativa | Prós | Contras |
+|---|---|---|
+| **Ferramenta própria com as regras da tela** | O cartão só aparece se a operação puder ser gravada; mensagens iguais às do formulário | Uma ferramenta a mais na lista do modelo |
+| Usar a cotação de agora quando faltar o preço | Menos perguntas | O preço pago quase nunca é a cotação do momento; erraria o preço médio sem ninguém notar |
+| Reaproveitar `lancar_transacao` com um campo "ativo" | Lista de ferramentas menor | Mistura gasto e investimento; o modelo já confundia os dois |
+
+### Consequências
+- ✅ "Comprei 100 PETR4 a 38", "comprei 0,01 bitcoin pagando 4.100 no total", "recebi 32,40 de dividendos da TAEE11" e "vendi 40 PETR4 a 39,50" viram um cartão e são gravados certo ao confirmar; testado com o qwen2.5:3b real. "Vendi 500 VALE3" sem ter as cotas é recusado antes do cartão, e a IA explica
+- ✅ qwen2.5:3b: 94% nas ferramentas (68 de 72), com os 11 casos de operações certos (90% antes das correções no código)
+- ✅ Testes: a proposta é aceita pela rota real da carteira; e2e clicando em Confirmar
+- ❌ Pergunta de seguimento ("comprei 100 a esse preço", depois de ver a cotação) passou na avaliação, mas depende de o modelo pegar o ativo e o preço da conversa anterior: o código não completa a partir do histórico
+- ❌ Uma frase com duas operações ("vendi VALE3 e comprei PETR4") não tem o tipo corrigido pela frase; vale o que o modelo mandar
 
 ---
 

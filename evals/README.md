@@ -99,6 +99,12 @@ mandava "recebi 3.500 de salário" como aporte numa meta "salário" (vira receit
 inventava a data do lançamento (sem data na pergunta, é hoje). Nos casos, `valor` e
 `preco_alvo` são comparados como número e `data` em dias atrás (1 = ontem).
 
+**Operações da carteira (ADR 028, 30/10/2026, 72 casos com os 11 novos):** qwen2.5:3b 94% (68/72),
+com os 11 casos de compra, venda e provento certos. Primeira rodada: 90% (65/72). Erros que viraram
+correção no código: "pagando 4.100 no total" mandado como preço de uma cota; dividendo mandado
+como "1 cota a 32,40"; "ontem" calculado como a data de hoje. `quantidade`, `preco`, `total` e
+`taxas` também são comparados como número, lidos como a ferramenta lê ("1.000" = mil).
+
 O que mudou o resultado, medido passo a passo:
 
 1. Descrição de cada ferramenta com exemplos de pergunta ("use para: quanto gastei este mês"): 70% → 76%.

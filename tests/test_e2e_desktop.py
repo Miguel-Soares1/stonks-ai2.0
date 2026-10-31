@@ -159,6 +159,31 @@ def test_chat_proposal_is_saved_only_on_confirm(page, base_url):
     assert "Padaria do teste" in names and "Feira do teste" not in names
     assert page.errors == []
 
+
+def test_chat_portfolio_operation_goes_to_the_portfolio(page, base_url):
+    """Compra preparada pela IA (ADR 028): Confirmar grava na carteira pela rota da tela."""
+    proposal = "\x1d" + json.dumps({
+        "tipo": "operacao", "titulo": "Lançar na carteira", "feito": "Lançado na carteira: compra de BBAS3.",
+        "linhas": [["Ativo", "BBAS3"], ["Quantidade", "7"], ["Preço de uma cota", 21.5, "BRL"]],
+        "corpo": {"ticker": "BBAS3", "kind": "buy", "date": date.today().isoformat(), "quantity": 7,
+                  "price": 21.5, "fees": 0, "amount": 150.5},
+    }, ensure_ascii=False) + "\x1d"
+    body = "Preparei a compra: confirme abaixo." + proposal
+    page.route("**/api/chat", lambda r: r.fulfill(status=200, content_type="text/plain; charset=utf-8", body=body))
+    go(page, "assistente")
+    page.fill("#view textarea", "comprei 7 BBAS3 a 21,50")
+    page.keyboard.press("Enter")
+    page.locator("#view .proposal [data-confirm]").click()
+    page.wait_for_selector("#view .proposal-status.ok")
+
+    ops = call(base_url, "GET", "/api/portfolio/operations?ticker=BBAS3")
+    try:
+        assert [(o["kind"], o["quantity"], o["price"]) for o in ops] == [("buy", 7, 21.5)]
+        assert page.errors == []
+    finally:  # o banco é o mesmo para todos os testes e2e: a Carteira deles não vê esta compra
+        for o in ops:
+            call(base_url, "DELETE", f"/api/portfolio/operations/{o['id']}")
+
 def test_hide_values_masks_money(page, base_url):
     call(base_url, "POST", "/api/transactions", {"description": "Salário", "amount": 5000, "type": "income"})
     page.reload()
