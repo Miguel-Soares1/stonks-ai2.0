@@ -11,7 +11,7 @@ import httpx
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from desktop import autostart, lock
+from desktop import autostart, lock, updater
 from desktop.state import financial_agent, reset_agents
 from stonks_ai import __version__, backup
 from stonks_ai.config import DATA_DIR, config
@@ -202,6 +202,43 @@ def lock_set_password(body: PasswordIn) -> Dict[str, Any]:
         raise HTTPException(status_code=e.status, detail=str(e))
     reset_agents()
     return {**lock.status(), **result}
+
+
+# ── Atualização automática (ADR 030) ───────────────────────────────────
+
+class AutoUpdateIn(BaseModel):
+    enabled: bool
+
+
+@router.get("/update")
+def update_status() -> Dict[str, Any]:
+    """Estado da atualização: procurando, baixando, pronta para instalar, em dia..."""
+    return updater.status()
+
+
+@router.post("/update/check")
+def update_check() -> Dict[str, Any]:
+    if not updater.supported():
+        raise HTTPException(status_code=422, detail="A atualização automática só funciona no app instalado.")
+    if updater.status()["status"] not in ("checking", "downloading"):
+        updater.start_background_check()
+    return updater.status()
+
+
+@router.post("/update/install", status_code=202)
+def update_install() -> Dict[str, Any]:
+    """Instala a versão já baixada: o app fecha e reabre atualizado."""
+    try:
+        updater.install_now()
+    except updater.UpdateError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    return updater.status()
+
+
+@router.put("/settings/auto-update")
+def save_auto_update(body: AutoUpdateIn) -> Dict[str, Any]:
+    updater.set_enabled(body.enabled)
+    return updater.status()
 
 
 # ── Backup ──────────────────────────────────────────────────────────────

@@ -965,5 +965,38 @@ O PIN (ADR 018) protege a tela do app, mas o `stonks_ai.db` fica em texto aberto
 
 ---
 
+## ADR 030: Atualização automática pelos releases do GitHub
+
+**Status:** ✅ Aceito
+**Data:** 2026-12
+**Tipo:** 📦 Distribuição
+
+### Contexto
+O Miguel pediu que o executável se atualize ao abrir. Até aqui, cada versão nova exigia baixar e rodar o instalador à mão. O projeto é gratuito: nada de servidor próprio de atualizações nem certificado de assinatura. Os releases já ficam no GitHub, com o instalador anexado.
+
+### Decisão
+- **Fonte:** o último release **publicado** de `Miguel-Soares1/stonks-ai2.0` (`/releases/latest`; rascunhos e pré-lançamentos ficam de fora). O instalador anexado tem de se chamar `StonksAI-Setup-<versão>.exe`, com versão maior que a instalada; nunca volta para uma versão anterior.
+- **Baixa em segundo plano, instala ao abrir:** ao abrir, o app procura e baixa para `%APPDATA%\StonksAI\atualizacoes`. Na próxima abertura, antes da janela, roda o instalador com `/SILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /AUTOUPDATE`: só a barra de progresso, sem perguntas. O `[Run]` do `.iss` reabre o app quando vê `/AUTOUPDATE`. Um aviso no topo oferece **Atualizar agora** para quem não quer esperar.
+- **Nunca no meio do uso nem no login:** a instalação automática só acontece ao abrir a janela; abrindo com o Windows (`--tray`) o app só baixa.
+- **Conferência do arquivo**, já que o app executa algo baixado da internet: só HTTPS e só hosts do GitHub, checados num hook antes de cada requisição (inclusive redirecionamentos para `release-assets.githubusercontent.com`); o tamanho e o SHA-256 (`digest` do asset na API do GitHub) têm de bater ao baixar e de novo antes de executar. Release sem `digest` é recusado.
+- **Opcional:** Ajustes → Atualizações (`desktop.auto_update`, ligado por padrão), com "Procurar agora". Desligado rodando pelo código-fonte.
+
+### Alternativas Consideradas
+| Alternativa | Prós | Contras |
+|---|---|---|
+| **Baixar em segundo plano, instalar na abertura seguinte (escolhida)** | Não interrompe quem está usando; a abertura demora só o tempo da instalação, uma vez | A versão nova entra uma abertura depois de publicada (ou na hora, pelo botão) |
+| Procurar e instalar na mesma abertura, antes da janela | Sempre na última versão | Abrir o app passaria a depender da internet e esperaria o download de ~90 MB |
+| Só avisar e abrir a página do release | Simples | Não é atualizar ao abrir; o usuário ainda baixa e instala à mão |
+| Framework de atualização (PyUpdater, Squirrel) | Atualizações diferenciais | Projetos parados ou feitos para outros instaladores; mais uma dependência |
+
+### Consequências
+- ✅ Testado de ponta a ponta com um instalador de teste (outro AppId): instalou em silêncio e reabriu o app sozinho; o download real do GitHub segue o redirecionamento e confere o SHA-256
+- ✅ 20 testes com o GitHub simulado: versão igual ou menor, pré-lançamento, sem SHA-256, host fora do GitHub (bloqueado antes de pedir), arquivo adulterado, download corrompido, offline
+- ❌ O instalador não é assinado (certificado pago, ver Descartados no README): quem controlar a conta do GitHub controla o que os apps instalam
+- ❌ Quem está na 0.2.0 ou antes precisa instalar a 0.3.0 à mão uma vez
+- ❌ Atualização completa (~90 MB) a cada versão, sem diferencial
+
+---
+
 > Este documento deve ser atualizado sempre que uma nova decisão arquitetural for tomada.  
 > Consulte também: [`MEMORY.md`](../MEMORY.md) | [`licoes.md`](../licoes.md)

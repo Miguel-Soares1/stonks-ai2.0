@@ -331,7 +331,7 @@ Os testes rodam a cada push no GitHub Actions (`.github/workflows/testes.yml`), 
 
 ## 🗺️ Roadmap
 
-### ✅ Concluído (até v0.2.0)
+### ✅ Concluído (até v0.3.0)
 - [x] **App desktop** — Substituiu a interface web em Streamlit (removida)
 - [x] **Finanças Pessoais** — Importação CSV/Excel/PDF, categorização, metas, alertas
 - [x] **Watchlist e Comparação** — Gerenciamento de ativos e comparação lado a lado
@@ -352,6 +352,7 @@ Os testes rodam a cada push no GitHub Actions (`.github/workflows/testes.yml`), 
 - [x] **IA que lança no app, com confirmação** — "gastei 45 no iFood", "guardei 300 na meta da viagem", "adiciona a WEGE3 na watchlist": a IA prepara e a tela mostra um cartão com Confirmar; nada é gravado antes do clique (ADR 027)
 - [x] **Operações da carteira pelo chat** — "comprei 100 PETR4 a 38", "vendi 50 VALE3 a 61,20", "recebi 32 de dividendos da TAEE11": mesmo cartão com Confirmar, conferido com as regras da tela da Carteira (ADR 028)
 - [x] **Senha do app** — Banco e backups cifrados com SQLCipher; o app pede a senha ao abrir. Opcional, em Ajustes. Senha esquecida não tem recuperação (ADR 029)
+- [x] **Atualização automática** — O app instalado baixa a versão nova dos releases do GitHub e instala ao abrir, conferindo o SHA-256 (ADR 030)
 
 ### 🔜 Próximos (nesta ordem)
 1. [ ] **Windows Hello** — Biometria no lugar do PIN

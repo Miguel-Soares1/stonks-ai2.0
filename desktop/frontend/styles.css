@@ -156,6 +156,12 @@ code, .mono { font-family: Consolas, ui-monospace, monospace; font-size: 0.9em; 
   background: var(--paper);
 }
 .topbar-actions { display: flex; align-items: center; gap: 8px; }
+.update-banner {
+  display: flex; align-items: center; gap: 12px; margin: 0 0 20px; padding: 10px 12px 10px 16px;
+  border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--brand-soft); color: var(--ink); font-size: 14px;
+}
+.update-banner > svg { width: 18px; height: 18px; color: var(--brand); flex: none; }
+.update-banner > span { flex: 1; }
 .topbar-actions .icon-btn[aria-pressed="true"] { color: var(--brand); border-color: var(--brand); }
 .view { max-width: 1120px; display: grid; gap: 20px; align-content: start; }
 .stack { display: grid; gap: 20px; align-content: start; }

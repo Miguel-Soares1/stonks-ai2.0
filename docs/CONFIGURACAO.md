@@ -91,6 +91,7 @@ usava DeepSeek ou OpenAI volta para o modelo padrão do Ollama.
 | `ui.hide_values` | bool | `false` | Ocultar valores (`R$ ••••`); muda pelo botão de olho no topo |
 | `security.pin_hash` | string | `""` | Hash scrypt do PIN. Vazio = sem bloqueio. **Não edite à mão**, exceto para apagar se esquecer o PIN |
 | `security.db_encrypted` | bool | `false` | Só informativo: uma senha do app foi definida neste PC (a tela de bloqueio usa para explicar quando o banco não abre). A senha nunca é gravada. Ligar a senha: Ajustes → Senha do app |
+| `desktop.auto_update` | bool | `true` | Procurar e instalar versões novas ao abrir o app instalado (Ajustes → Atualizações) |
 | `security.lock_after_minutes` | int | `10` | Bloquear de novo após N minutos sem uso: `0` (só ao abrir), `5`, `10`, `30` ou `60` |
 
 ### Finance (Finanças Pessoais)

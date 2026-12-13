@@ -5,6 +5,9 @@ Sobe a API local numa porta livre e abre uma janela nativa (WebView2 no Windows)
 Fechar a janela deixa o app na bandeja, verificando os alertas de preço-alvo; "Sair" no
 menu do ícone encerra de verdade (ajuste em Ajustes → Segundo plano).
 
+No app instalado, ao abrir: se uma versão nova já foi baixada, roda o instalador antes
+da janela (o app reabre atualizado); senão procura e baixa em segundo plano (ADR 030).
+
 Uso (dev):
     python -m desktop.app           # abre a janela
     python -m desktop.app --tray    # começa escondido na bandeja (usado ao abrir com o Windows)
@@ -23,6 +26,7 @@ import logging
 import uvicorn
 import webview
 
+from desktop import updater
 from desktop.icon import ICON_PATH
 from desktop.single_instance import SingleInstance
 from stonks_ai import price_alerts
@@ -122,6 +126,17 @@ def main() -> None:
         instance.signal_first()
         return
 
+    # Atualização já baixada: instala agora, antes de abrir a janela. Abrindo com o
+    # Windows (--tray) não, para não mostrar um instalador logo no login.
+    if updater.supported() and updater.enabled() and not start_hidden:
+        ready = updater.pending_installer()
+        if ready:
+            try:
+                updater.run_installer(ready)
+                return  # o instalador fecha o que restar e reabre o app atualizado
+            except OSError as e:
+                logger.warning("Não foi possível iniciar o instalador: %s", e)
+
     # Token novo a cada abertura: só esta janela consegue chamar a API local.
     # STONKS_API_TOKEN pode ser definido de fora apenas para testes automatizados.
     token = os.environ.get("STONKS_API_TOKEN") or secrets.token_urlsafe(32)
@@ -154,6 +169,9 @@ def main() -> None:
     tray = Tray(on_open=show_window, on_quit=quit_app)
     tray.start()
     instance.on_signal(show_window)
+    updater.on_quit(quit_app)
+    if updater.supported() and updater.enabled():
+        updater.start_background_check()
 
     def on_closing() -> bool:
         if quitting.is_set() or not config.get("desktop", "close_to_tray", default=True):

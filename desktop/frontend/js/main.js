@@ -1,7 +1,7 @@
 // Ponto de entrada: roteamento por hash, tema, ocultar valores, bloqueio por PIN ou senha,
 // status da IA, conversa flutuante, busca (Ctrl K) e importação por arrastar.
 
-import { api, esc, setHideValues, valuesHidden, $, $$ } from "./core.js";
+import { api, confirmDialog, esc, setHideValues, toast, valuesHidden, $, $$ } from "./core.js";
 import { ask, mountChat } from "./chat.js";
 import { importFile } from "./views/transacoes.js";
 import { importB3 } from "./views/carteira.js";
@@ -168,11 +168,57 @@ $("#lock-form").addEventListener("submit", async (e) => {
     lockScreen.hidden = true;
     route();
     loadStatus();
+    watchUpdate();
   } catch (ex) {
     err.textContent = ex.message;
     err.hidden = false;
     $("#lock-pin").value = "";
     $("#lock-pin").focus();
+  }
+});
+
+// ── Atualização automática ──────────────────────────────
+// O app instalado procura e baixa a versão nova sozinho ao abrir; aqui só aparece o aviso
+// quando ela está pronta (e o botão para instalar na hora, em vez de na próxima abertura).
+
+const banner = $("#update-banner");
+let updateWatching = false;
+let updateVersion = "";
+
+async function watchUpdate() {
+  if (updateWatching) return;
+  updateWatching = true;
+  for (let i = 0; i < 90; i++) { // até ~15 minutos baixando
+    let u;
+    try { u = await api("/api/update"); } catch { break; }
+    if (!u.supported || !u.enabled) break;
+    if (u.status === "ready") {
+      updateVersion = u.version;
+      $("#update-text").textContent = `A versão ${u.version} do Stonks AI foi baixada. `
+        + "Ela é instalada quando você abrir o app de novo, ou agora, se preferir.";
+      banner.hidden = false;
+      break;
+    }
+    if (!["idle", "checking", "downloading"].includes(u.status)) break;
+    await new Promise((r) => setTimeout(r, 10000));
+  }
+  updateWatching = false;
+}
+
+$("#update-dismiss").addEventListener("click", () => { banner.hidden = true; });
+$("#update-now").addEventListener("click", async () => {
+  const ok = await confirmDialog({
+    title: "Atualizar agora?",
+    message: `O app fecha, instala a versão ${updateVersion} e abre de novo sozinho em alguns segundos. Seus dados não são tocados.`,
+    confirmLabel: "Atualizar", danger: false,
+  });
+  if (!ok) return;
+  try {
+    await api("/api/update/install", { method: "POST" });
+    $("#update-text").textContent = "Instalando a atualização… o app reabre sozinho.";
+    $("#update-now").disabled = true;
+  } catch (e) {
+    toast(e.message, "error");
   }
 });
 
@@ -267,6 +313,7 @@ window.addEventListener("drop", async (e) => {
     applyTheme(b.theme);
     applyHideValues(b.hide_values);
     applyLockStatus(b.lock);
+    if (!b.lock.locked) watchUpdate();
   } catch { /* segue sem as preferências */ }
   route();
   loadStatus();

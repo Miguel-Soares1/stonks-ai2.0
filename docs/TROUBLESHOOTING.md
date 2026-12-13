@@ -85,6 +85,12 @@ Um arquivo cifrado e um arquivo muito corrompido são iguais por fora. Se você 
 2. Na pasta de dados (`%APPDATA%\StonksAI` no app instalado), renomeie `stonks_ai.db` para `stonks_ai-com-problema.db`.
 3. Abra o app (ele cria um banco vazio) e restaure o backup mais recente em Ajustes → Backup.
 
+### O app não se atualiza
+- A atualização automática só existe a partir da versão 0.3.0 e no app instalado; da 0.2.0 para a 0.3.0, instale à mão.
+- Veja Ajustes → Atualizações: "Atualizar automaticamente" ligado? "Procurar agora" diz que não foi possível? Sem internet, o app tenta de novo na próxima abertura.
+- Só releases **publicados** no GitHub contam (rascunhos e pré-lançamentos não), e o instalador anexado tem de se chamar `StonksAI-Setup-<versão>.exe`.
+- Se uma atualização falhou no meio, apague a pasta `atualizacoes` em `%APPDATA%\StonksAI` e instale a versão nova à mão; seus dados não ficam nessa pasta.
+
 ### Os alertas de preço pararam depois que defini a senha
 Com a senha, os alertas da bandeja só começam depois que você abre o app e digita a senha (o app não consegue ler a watchlist antes). Se o app abre com o Windows, uma notificação lembra disso.
 

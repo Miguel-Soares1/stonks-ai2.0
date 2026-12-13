@@ -81,7 +81,29 @@ Gera `dist/installer/StonksAI-Setup-<versão>.exe`, em português:
 - Aparece em "Aplicativos instalados" para desinstalar.
 - Na desinstalação, **pergunta** se deve apagar também os dados financeiros. O padrão é manter.
 
-Mantenha `AppVersion` do `.iss` igual à versão do `pyproject.toml`.
+Mantenha `AppVersion` do `.iss` igual à versão do `pyproject.toml` e a `__version__` de `stonks_ai/__init__.py`.
+
+## Atualização automática
+
+O app instalado se atualiza sozinho a partir dos **releases publicados** no GitHub (ADR 030):
+
+1. Ao abrir, procura em segundo plano o último release de `Miguel-Soares1/stonks-ai2.0`. Se a versão for maior que a instalada, baixa o `StonksAI-Setup-<versão>.exe` para `%APPDATA%\StonksAI\atualizacoes` e confere o tamanho e o SHA-256 informados pela API do GitHub.
+2. Aparece um aviso no topo: "A versão X foi baixada", com **Atualizar agora**.
+3. Na próxima vez que o app for aberto (ou ao clicar em Atualizar agora), o instalador roda com `/SILENT /AUTOUPDATE` antes da janela: mostra só a barra de progresso e reabre o app já atualizado. Os dados em `%APPDATA%\StonksAI` não são tocados.
+
+Abrindo com o Windows (`--tray`), o app não instala nada, só baixa. Dá para desligar em Ajustes → Atualizações. Rodando pelo código-fonte, a atualização fica desligada (use o git).
+
+### Publicar uma versão
+
+1. Suba a versão nos três lugares (`pyproject.toml`, `stonks_ai/__init__.py`, `AppVersion` do `.iss`).
+2. Gere o executável e o instalador (seções acima).
+3. Crie o release com a tag `v<versão>` e anexe `dist/installer/StonksAI-Setup-<versão>.exe` **com esse nome exato**:
+   ```bash
+   gh release create v0.3.0 dist/installer/StonksAI-Setup-0.3.0.exe --title "Stonks AI 0.3.0" --notes-file notas.md
+   ```
+   Rascunhos (`--draft`) e pré-lançamentos (`--prerelease`) não são oferecidos aos apps instalados; só o release publicado.
+
+Quem tem uma versão sem a atualização automática (0.2.0 ou anterior) precisa instalar a 0.3.0 à mão uma vez.
 
 ## Segurança
 
@@ -94,6 +116,7 @@ Mantenha `AppVersion` do `.iss` igual à versão do `pyproject.toml`.
 | Respostas da IA | O texto é escapado antes de virar HTML; uma resposta maliciosa não consegue injetar scripts. |
 | Bloqueio por PIN | Opcional (Ajustes). Com PIN, a API responde 423 a qualquer rota de dados até o PIN ser digitado, e bloqueia de novo após um tempo sem uso (5 min a 1 h, ou só ao abrir). O PIN fica como hash scrypt com sal; erros seguidos (ao desbloquear ou ao trocar o PIN) aumentam a espera; trocar o PIN só com o app desbloqueado. Não criptografa o banco: protege o app aberto, não os arquivos. Esqueceu o PIN? Com o app fechado, apague `pin_hash` em `config.yaml`. |
 | Senha do app | Opcional (Ajustes → Senha do app). Cifra o banco e os backups com SQLCipher (AES-256; chave derivada da senha pelo PBKDF2 do SQLCipher). A senha não é gravada: o app abre lacrado e pede a senha; até lá a API responde 423 e o banco nem é aberto. Trocar ou remover converte também os backups. **Senha esquecida não tem recuperação.** Ver ADR 029. |
+| Atualização | O app só baixa instaladores de releases publicados do próprio repositório, por HTTPS e só de endereços do GitHub (conferidos antes de cada requisição, inclusive redirecionamentos); o tamanho e o SHA-256 têm de bater com os da API do GitHub, conferidos ao baixar e de novo antes de executar; nunca instala versão igual ou menor. O instalador não é assinado (certificado pago): a confiança está na conta do GitHub que publica. |
 | Ocultar valores | O botão de olho no topo troca todos os valores pessoais por `R$ ••••`, inclusive nas respostas da IA. |
 | IA só local | A IA roda no Ollama, no seu computador: perguntas, cotações e resumos do mês não saem dele. Não há chave de API para guardar (ADR 025). |
 | Backup | Cópia automática semanal (guarda as 8 últimas) em `backups/` dentro da pasta de dados, mais backup manual e restauração em Ajustes. Restaurar salva antes uma cópia do estado atual. |
@@ -163,6 +186,7 @@ desktop/
 | `GET/PUT /api/settings`, `GET /api/settings/ollama-models` | Ajustes |
 | `GET /api/boot` | Tema, ocultar valores e estado do bloqueio (liberada com o app bloqueado) |
 | `GET /api/lock`, `POST /api/lock/unlock`, `POST /api/lock/lock`, `PUT /api/lock/pin`, `PUT /api/lock/timeout` | Bloqueio por PIN |
+| `GET /api/update`, `POST /api/update/check`, `POST /api/update/install`, `PUT /api/settings/auto-update` | Atualização automática: estado, procurar agora, instalar a versão baixada (o app fecha e reabre), ligar/desligar |
 | `POST /api/lock/open`, `PUT /api/lock/password` | Senha do app: abrir o banco cifrado; definir, trocar ou remover a senha (cifra/decifra banco e backups) |
 | `PUT /api/settings/hide-values` | Ocultar valores |
 | `GET /api/category-rules`, `DELETE /api/category-rules/{estabelecimento}` | Regras de categoria aprendidas |

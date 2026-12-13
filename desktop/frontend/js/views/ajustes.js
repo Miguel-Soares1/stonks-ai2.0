@@ -234,6 +234,48 @@ function setupPassword(panel, applyLockStatus) {
   api("/api/lock").then(paint).catch((e) => { panel.innerHTML = `<p class="empty">${esc(e.message)}</p>`; });
 }
 
+// Atualização automática: o app instalado procura a versão nova no GitHub ao abrir
+const UPDATE_TEXT = {
+  idle: "Ainda não procurou nesta abertura.",
+  checking: "Procurando uma versão nova…",
+  downloading: "Baixando a versão nova…",
+  ready: "Versão nova baixada: ela é instalada quando você abrir o app de novo.",
+  up_to_date: "Você está na versão mais recente.",
+  error: "Não foi possível procurar agora (sem internet?). O app tenta de novo na próxima abertura.",
+};
+
+function setupUpdates(panel) {
+  let timer = null;
+  const paint = (u) => {
+    clearTimeout(timer);
+    const busy = u.status === "checking" || u.status === "downloading";
+    panel.innerHTML = `
+      <div class="panel-head"><h2>Atualizações</h2>
+        <div class="toolbar">${u.supported ? `<button class="btn" type="button" data-check ${busy ? "disabled" : ""}>Procurar agora</button>` : ""}</div>
+      </div>
+      <div class="form-grid">
+        <label class="check"><input type="checkbox" name="auto_update" ${u.enabled ? "checked" : ""} ${u.supported ? "" : "disabled"}>
+          Atualizar automaticamente ao abrir o app</label>
+      </div>
+      <p class="muted small">Versão instalada: <strong>${esc(u.current)}</strong>.
+        ${u.supported
+          ? `${esc(u.status === "ready" ? `Versão ${u.version} baixada: ela é instalada quando você abrir o app de novo.` : UPDATE_TEXT[u.status] || "")}
+             O app baixa a versão nova do GitHub em segundo plano e confere o arquivo antes de instalar; seus dados não são tocados.`
+          : "A atualização automática só funciona no app instalado (rodando pelo código-fonte, use o git)."}</p>`;
+    $("input[name=auto_update]", panel).addEventListener("change", async (e) => {
+      try { paint(await api("/api/settings/auto-update", { method: "PUT", body: { enabled: e.target.checked } })); toast("Ajuste salvo."); }
+      catch (err) { toast(err.message, "error"); }
+    });
+    const btn = $("[data-check]", panel);
+    if (btn) btn.addEventListener("click", async () => {
+      try { paint(await api("/api/update/check", { method: "POST" })); } catch (err) { toast(err.message, "error"); }
+    });
+    // Enquanto procura ou baixa, atualiza o texto sozinho (só com o painel na tela)
+    if (busy) timer = setTimeout(() => { if (panel.isConnected) api("/api/update").then(paint).catch(() => {}); }, 3000);
+  };
+  api("/api/update").then(paint).catch((e) => { panel.innerHTML = `<p class="empty">${esc(e.message)}</p>`; });
+}
+
 export async function render(root, _params, { refreshStatus, applyLockStatus }) {
   root.innerHTML = `<h1 class="page-title">Ajustes</h1><p class="muted">Carregando…</p>`;
   let s, models;
@@ -268,6 +310,7 @@ export async function render(root, _params, { refreshStatus, applyLockStatus }) 
     <article class="panel" id="lock-panel"></article>
     <article class="panel" id="password-panel"></article>
     <article class="panel" id="background-panel"></article>
+    <article class="panel" id="update-panel"></article>
     <article class="panel">
       <div class="panel-head"><h2>Backup</h2>
         <div class="toolbar">
@@ -303,6 +346,7 @@ export async function render(root, _params, { refreshStatus, applyLockStatus }) 
   setupLock($("#lock-panel", root), applyLockStatus);
   setupPassword($("#password-panel", root), applyLockStatus);
   setupBackground($("#background-panel", root));
+  setupUpdates($("#update-panel", root));
   setupBackups(root);
 
   form.addEventListener("submit", async (e) => {

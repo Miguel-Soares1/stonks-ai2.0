@@ -11,7 +11,7 @@
 
 #define AppName "Stonks AI"
 ; Mantenha igual à versão do pyproject.toml
-#define AppVersion "0.2.0"
+#define AppVersion "0.3.0"
 #define AppExe "StonksAI.exe"
 
 [Setup]
@@ -52,8 +52,21 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "Abrir o {#AppName} agora"; Flags: nowait postinstall skipifsilent
+; Atualização automática (desktop/updater.py roda o instalador com /SILENT /AUTOUPDATE): reabre o app
+Filename: "{app}\{#AppExe}"; Flags: nowait; Check: IsAutoUpdate
 
 [Code]
+// O app passa /AUTOUPDATE quando ele mesmo roda o instalador; aí o app é reaberto no fim
+function IsAutoUpdate: Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 1 to ParamCount do
+    if CompareText(ParamStr(I), '/AUTOUPDATE') = 0 then
+      Result := True;
+end;
+
 // Na desinstalação, pergunta se os dados financeiros também devem ser apagados.
 // O padrão é manter, para não perder nada numa reinstalação.
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
