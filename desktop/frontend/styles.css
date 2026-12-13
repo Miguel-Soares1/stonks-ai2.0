@@ -535,6 +535,7 @@ a.ticker:hover { color: var(--brand); }
   width: 100%; height: 48px; text-align: center; letter-spacing: 0.5em; font-size: 22px;
   border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); color: var(--ink);
 }
+.lock-card input.is-password { letter-spacing: 0.08em; font-size: 18px; }
 .lock-card input:focus { outline: 2px solid var(--brand); outline-offset: -1px; }
 .lock-card .btn { width: 100%; justify-content: center; height: 44px; }
 

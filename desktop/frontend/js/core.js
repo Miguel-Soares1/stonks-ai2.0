@@ -86,8 +86,8 @@ function detailMessage(body, status) {
   return d || `Erro ${status}`;
 }
 
-export async function api(path, { method = "GET", body, raw } = {}) {
-  const init = { method, headers: authHeaders() };
+export async function api(path, { method = "GET", body, raw, headers } = {}) {
+  const init = { method, headers: authHeaders(headers) };
   if (raw !== undefined) {
     init.body = raw;
   } else if (body !== undefined) {
@@ -98,7 +98,7 @@ export async function api(path, { method = "GET", body, raw } = {}) {
   if (res.status === 204) return null;
   const data = await res.json().catch(() => ({}));
   if (res.status === 423) window.dispatchEvent(new Event("stonks:locked"));
-  if (!res.ok) throw new Error(detailMessage(data, res.status));
+  if (!res.ok) throw Object.assign(new Error(detailMessage(data, res.status)), { status: res.status });
   return data;
 }
 
@@ -180,6 +180,9 @@ function fieldHtml(f) {
   if (f.type === "textarea") {
     return `<label class="field" for="${id}"><span>${esc(f.label)}</span><textarea id="${id}" name="${f.name}" rows="3">${esc(value)}</textarea></label>`;
   }
+  if (f.type === "checkbox") {
+    return `<label class="check"><input type="checkbox" id="${id}" name="${f.name}" ${req}> ${esc(f.label)}</label>`;
+  }
   if (f.type === "segmented") {
     const opts = f.options.map(([val, label]) => `
       <label><input type="radio" name="${f.name}" value="${esc(val)}" ${String(val) === String(value) ? "checked" : ""}><span>${esc(label)}</span></label>`).join("");
@@ -188,6 +191,7 @@ function fieldHtml(f) {
   const extra = [
     f.step ? `step="${f.step}"` : "", f.min != null ? `min="${f.min}"` : "",
     f.placeholder ? `placeholder="${esc(f.placeholder)}"` : "", f.autofocus ? "autofocus" : "",
+    f.minlength ? `minlength="${f.minlength}"` : "", f.autocomplete ? `autocomplete="${f.autocomplete}"` : "",
   ].join(" ");
   return `<label class="field" for="${id}"><span>${esc(f.label)}</span>
     <input id="${id}" name="${f.name}" type="${f.type || "text"}" value="${esc(value)}" ${req} ${extra}></label>`;

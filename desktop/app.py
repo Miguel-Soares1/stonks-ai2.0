@@ -27,6 +27,7 @@ from desktop.icon import ICON_PATH
 from desktop.single_instance import SingleInstance
 from stonks_ai import price_alerts
 from stonks_ai.config import DATA_DIR, config
+from stonks_ai.database import db
 
 logger = logging.getLogger("stonks_ai.desktop")
 
@@ -75,7 +76,10 @@ def _system_prefers_dark() -> bool:
 
 
 def _watch_prices(notify, stop: threading.Event) -> None:
-    """Verifica os preços-alvo ao abrir e a cada 5 minutos no horário de pregão."""
+    """Verifica os preços-alvo ao abrir e a cada 5 minutos no horário de pregão.
+
+    Com o banco protegido por senha, só começa depois que a senha for digitada.
+    """
     from desktop.state import financial_agent
 
     def fetch(ticker: str, exchange: str):
@@ -83,6 +87,9 @@ def _watch_prices(notify, stop: threading.Event) -> None:
 
     first = True
     while not stop.is_set():
+        if db.sealed:
+            stop.wait(5)
+            continue
         if first or price_alerts.in_market_hours(datetime.now()):
             try:
                 for alert in price_alerts.check(fetch):
@@ -163,6 +170,10 @@ def main() -> None:
         return False
 
     window.events.closing += on_closing
+
+    if start_hidden and db.sealed:
+        tray.notify("O Stonks AI está protegido por senha",
+                    "Abra o app e digite a senha para os alertas de preço-alvo funcionarem.")
 
     stop_watch = threading.Event()
     threading.Thread(target=_watch_prices, args=(tray.notify, stop_watch), daemon=True, name="price-alerts").start()

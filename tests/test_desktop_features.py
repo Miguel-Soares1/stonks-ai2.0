@@ -18,6 +18,7 @@ def temp_db(tmp_path, monkeypatch):
     monkeypatch.setattr(db, "db_path", fresh.db_path)
     monkeypatch.setattr(db, "_engine", fresh._engine)
     monkeypatch.setattr(db, "_session_factory", fresh._session_factory)
+    monkeypatch.setattr(db, "_key", None)  # sem a senha de um teste anterior
     monkeypatch.setattr(backup, "BACKUP_DIR", tmp_path / "backups")
     db.initialize()
     yield db

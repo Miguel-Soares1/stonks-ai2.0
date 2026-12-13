@@ -1,4 +1,5 @@
-// Ajustes: modelo da IA local (Ollama), bloqueio por PIN, backup e informações do sistema.
+// Ajustes: modelo da IA local (Ollama), bloqueio por PIN, senha do app (banco cifrado),
+// backup e informações do sistema.
 
 import { api, confirmDialog, esc, formDialog, icon, toast, $ } from "../core.js";
 
@@ -24,7 +25,7 @@ function setupBackups(root) {
         <thead><tr><th>Data</th><th>Tipo</th><th class="num">Tamanho</th><th class="actions"><span class="sr-only">Ações</span></th></tr></thead>
         <tbody>${items.map((b) => `<tr data-name="${esc(b.name)}">
           <td class="nowrap">${whenText(b.created_at)}</td>
-          <td>${esc(REASONS[b.reason] || b.reason)}</td>
+          <td>${esc(REASONS[b.reason] || b.reason)}${b.encrypted ? ` <span class="muted small">· com senha</span>` : ""}</td>
           <td class="num">${sizeText(b.size_bytes)}</td>
           <td class="actions"><button class="btn" type="button" data-restore>Restaurar</button></td>
         </tr>`).join("")}</tbody></table>`;
@@ -38,7 +39,8 @@ function setupBackups(root) {
     }
   };
 
-  // Restaurar troca todos os dados; o estado atual é salvo antes para poder voltar
+  // Restaurar troca todos os dados; o estado atual é salvo antes para poder voltar.
+  // Backup cifrado com outra senha: a API responde 428 e o app pede a senha dele.
   const restore = async (path, raw, label) => {
     const ok = await confirmDialog({
       title: "Restaurar este backup?",
@@ -46,12 +48,27 @@ function setupBackups(root) {
       confirmLabel: "Restaurar",
     });
     if (!ok) return;
-    try {
-      await api(path, { method: "POST", raw });
+    const send = (password) => (raw !== undefined
+      ? api(path, { method: "POST", raw, headers: password ? { "X-Backup-Password": encodeURIComponent(password) } : {} })
+      : api(path, { method: "POST", body: password ? { password } : undefined }));
+    const done = () => {
       toast("Backup restaurado. Recarregando…");
       setTimeout(() => location.reload(), 900);
+    };
+    try {
+      await send();
+      done();
     } catch (e) {
-      toast(`Não foi possível restaurar: ${e.message}`, "error");
+      if (e.status !== 428) {
+        toast(`Não foi possível restaurar: ${e.message}`, "error");
+        return;
+      }
+      const restored = await formDialog({
+        title: "Senha do backup", intro: e.message, submitLabel: "Restaurar",
+        fields: [{ name: "password", label: "Senha do backup", type: "password", required: true, autofocus: true }],
+        onSubmit: (v) => send(v.password),
+      });
+      if (restored) done();
     }
   };
 
@@ -121,7 +138,7 @@ function setupLock(panel, applyLockStatus) {
       <p class="muted small">${st.enabled
         ? "O app pede o PIN ao abrir e depois de um tempo sem uso. Use o cadeado no topo para bloquear na hora."
         : "Sem PIN, qualquer pessoa que usar este computador consegue abrir o app e ver suas finanças."}
-        O PIN protege o app aberto, mas não criptografa os arquivos: quem entra na sua conta do Windows ainda acessa a pasta de dados.</p>
+        O PIN protege a tela do app; para criptografar os arquivos, defina a senha do app abaixo.</p>
       ${st.enabled ? `<label class="field narrow"><span>Bloquear de novo</span><select name="lock-timeout">${TIMEOUTS.map(([v, l]) =>
         `<option value="${v}" ${v === st.timeout_minutes ? "selected" : ""}>${l}</option>`).join("")}</select></label>` : ""}`;
 
@@ -159,6 +176,64 @@ function setupLock(panel, applyLockStatus) {
   api("/api/lock").then(paint).catch((e) => { panel.innerHTML = `<p class="empty">${esc(e.message)}</p>`; });
 }
 
+// Senha do app: cifra o banco e os backups (SQLCipher). Esquecer a senha = perder os dados.
+function setupPassword(panel, applyLockStatus) {
+  const paint = (st) => {
+    applyLockStatus(st);
+    const buttons = !st.encryption_available ? ""
+      : st.encrypted
+        ? `<button class="btn" type="button" data-pw="remove">Remover senha</button>
+           <button class="btn btn-primary" type="button" data-pw="change">Trocar senha</button>`
+        : `<button class="btn btn-primary" type="button" data-pw="set">${icon("lock")}<span>Definir senha</span></button>`;
+    panel.innerHTML = `
+      <div class="panel-head"><h2>Senha do app</h2><div class="toolbar">${buttons}</div></div>
+      <p class="muted small">${!st.encryption_available
+        ? "A criptografia não está disponível nesta instalação."
+        : st.encrypted
+          ? "Seus dados e os backups estão criptografados. O app pede a senha toda vez que abre. "
+            + "<strong>Ninguém consegue recuperar uma senha esquecida</strong>, nem o próprio app: os dados ficariam perdidos."
+          : "Com uma senha, os dados e os backups ficam criptografados: quem copiar a pasta de dados, "
+            + "o computador ou um pendrive de backup não consegue ler nada sem ela. O app pede a senha toda vez que abre."}</p>`;
+    panel.querySelectorAll("[data-pw]").forEach((b) => b.addEventListener("click", () => edit(b.dataset.pw)));
+  };
+
+  const pw = (name, label, extra = {}) => ({ name, label, type: "password", required: true, ...extra });
+  const edit = async (mode) => {
+    const fields = {
+      set: [pw("new_password", "Senha", { autofocus: true, minlength: 8, autocomplete: "new-password", placeholder: "No mínimo 8 caracteres" }),
+        pw("confirm", "Repita a senha", { autocomplete: "new-password" }),
+        { name: "ack", type: "checkbox", required: true,
+          label: "Entendo que, se eu esquecer a senha, meus dados e backups não podem ser recuperados." }],
+      change: [pw("current_password", "Senha atual", { autofocus: true }),
+        pw("new_password", "Nova senha", { minlength: 8, autocomplete: "new-password", placeholder: "No mínimo 8 caracteres" }),
+        pw("confirm", "Repita a nova senha", { autocomplete: "new-password" })],
+      remove: [pw("current_password", "Senha atual", { autofocus: true })],
+    }[mode];
+    const intro = {
+      set: "Escolha uma senha que você não vai esquecer e anote num lugar seguro, fora do computador. "
+        + "Uma frase com algumas palavras é fácil de lembrar e difícil de adivinhar.",
+      change: "Os backups que usam a senha atual passam a usar a nova.",
+      remove: "Os dados e os backups voltam a ficar sem criptografia, e o app deixa de pedir a senha ao abrir.",
+    }[mode];
+    const label = { set: "Definir senha", change: "Trocar senha", remove: "Remover senha" }[mode];
+    const st = await formDialog({
+      title: label, intro, submitLabel: label, fields,
+      onSubmit: (v) => {
+        if (mode !== "remove" && v.new_password !== v.confirm) throw new Error("As duas senhas não são iguais.");
+        return api("/api/lock/password", { method: "PUT", body: {
+          new_password: mode === "remove" ? "" : v.new_password, current_password: v.current_password || "" } });
+      },
+    });
+    if (!st) return;
+    const n = st.backups_converted;
+    const backups = n ? ` ${n === 1 ? "1 backup convertido" : `${n} backups convertidos`}.` : "";
+    toast({ set: "Senha definida: dados criptografados.", change: "Senha trocada.", remove: "Senha removida." }[mode] + backups);
+    paint(st);
+  };
+
+  api("/api/lock").then(paint).catch((e) => { panel.innerHTML = `<p class="empty">${esc(e.message)}</p>`; });
+}
+
 export async function render(root, _params, { refreshStatus, applyLockStatus }) {
   root.innerHTML = `<h1 class="page-title">Ajustes</h1><p class="muted">Carregando…</p>`;
   let s, models;
@@ -191,6 +266,7 @@ export async function render(root, _params, { refreshStatus, applyLockStatus }) 
       <div class="toolbar"><button class="btn btn-primary" type="submit">Salvar ajustes</button></div>
     </form>
     <article class="panel" id="lock-panel"></article>
+    <article class="panel" id="password-panel"></article>
     <article class="panel" id="background-panel"></article>
     <article class="panel">
       <div class="panel-head"><h2>Backup</h2>
@@ -225,6 +301,7 @@ export async function render(root, _params, { refreshStatus, applyLockStatus }) 
   $("input[name=temperature]", form).addEventListener("input", (e) => { $("#temp-out", form).textContent = e.target.value; });
 
   setupLock($("#lock-panel", root), applyLockStatus);
+  setupPassword($("#password-panel", root), applyLockStatus);
   setupBackground($("#background-panel", root));
   setupBackups(root);
 

@@ -10,16 +10,26 @@ banco: quem tem acesso aos arquivos do usuário no Windows ainda consegue ler os
 
 O PIN é guardado como hash scrypt com sal no config.yaml, nunca em texto. Erros seguidos
 aumentam a espera entre tentativas.
+
+Senha do app (ADR 029): com o banco cifrado, o app abre "lacrado" (nenhuma rota de dados
+responde, o banco nem é aberto) até a senha ser digitada. A senha abre o banco; o PIN, se
+houver, continua bloqueando a tela depois de um tempo sem uso. A mesma espera crescente
+vale para PIN e senha.
 """
 
 import hashlib
 import hmac
 import secrets
+import logging
 import threading
 import time
-from typing import Any, Dict, Optional
+from typing import Any, Callable, Dict, List, Optional
 
+from stonks_ai import db_password
 from stonks_ai.config import config
+from stonks_ai.database import db, encryption_available
+
+logger = logging.getLogger("stonks_ai.desktop")
 
 PIN_MIN, PIN_MAX = 4, 8
 DEFAULT_TIMEOUT_MIN = 10
@@ -29,6 +39,8 @@ SCRYPT = {"n": 2**14, "r": 8, "p": 1}
 
 _lock = threading.Lock()
 _state = {"unlocked": False, "last_seen": 0.0, "failures": 0, "retry_at": 0.0}
+# Rodam uma vez, logo depois de a senha abrir o banco (as tarefas da abertura do app)
+_on_open: List[Callable[[], None]] = []
 
 
 class LockError(Exception):
@@ -64,8 +76,15 @@ def timeout_minutes() -> int:
     return value if value in TIMEOUTS_MIN else DEFAULT_TIMEOUT_MIN
 
 
+def sealed() -> bool:
+    """Banco cifrado e a senha ainda não foi digitada nesta abertura do app."""
+    return db.sealed
+
+
 def is_locked(now: Optional[float] = None) -> bool:
-    """Bloqueado = há PIN e (não foi desbloqueado ou passou o tempo sem uso)."""
+    """Bloqueado = lacrado (falta a senha) ou há PIN e (não foi desbloqueado ou passou o tempo sem uso)."""
+    if db.sealed:
+        return True
     if not enabled():
         return False
     now = now or time.monotonic()
@@ -90,6 +109,11 @@ def status() -> Dict[str, Any]:
     return {
         "enabled": enabled(),
         "locked": is_locked(),
+        "sealed": db.sealed,
+        # Lacrado sem senha definida neste PC: talvez o banco esteja corrompido (a tela explica)
+        "password_expected": bool(config.get("security", "db_encrypted", default=False)),
+        "encrypted": db.encrypted,
+        "encryption_available": encryption_available(),
         "timeout_minutes": timeout_minutes(),
         "retry_after_seconds": round(retry) if retry else 0,
     }
@@ -101,9 +125,14 @@ def _check_pin(pin: str, now: float) -> bool:
     A espera crescente vale para desbloquear e para trocar ou remover o PIN: senão dava
     para chutar o PIN pela troca, sem espera nenhuma.
     """
+    return _throttled(lambda: _verify(pin, config.get("security", "pin_hash", default="")), now)
+
+
+def _throttled(check: Callable[[], bool], now: float) -> bool:
+    """Roda a conferência contando os erros; depois de FREE_ATTEMPTS, espera crescente. Chamar com _lock."""
     if now < _state["retry_at"]:
         raise LockError(f"Muitas tentativas. Aguarde {round(_state['retry_at'] - now)} s.", 429)
-    if _verify(pin, config.get("security", "pin_hash", default="")):
+    if check():
         _state.update(failures=0, retry_at=0.0)
         return True
     _state["failures"] += 1
@@ -116,6 +145,8 @@ def _check_pin(pin: str, now: float) -> bool:
 
 def unlock(pin: str, now: Optional[float] = None) -> None:
     now = now or time.monotonic()
+    if db.sealed:
+        raise LockError("Digite a senha do app.", 423)
     with _lock:
         if _check_pin(pin, now):
             _state.update(unlocked=True, last_seen=now)
@@ -142,6 +173,46 @@ def set_pin(new_pin: str, current_pin: str = "", now: Optional[float] = None) ->
     config.set(_hash(new_pin, secrets.token_bytes(16)), "security", "pin_hash")
     with _lock:
         _state.update(unlocked=True, last_seen=time.monotonic(), failures=0, retry_at=0.0)
+
+
+def on_open(fn: Callable[[], None]) -> None:
+    """Registra uma tarefa para rodar quando a senha abrir o banco."""
+    _on_open.append(fn)
+
+
+def open_database(password: str, now: Optional[float] = None) -> None:
+    """Abre o banco cifrado com a senha digitada (também desbloqueia o PIN)."""
+    now = now or time.monotonic()
+    with _lock:
+        if not db.sealed:
+            return
+        if not _throttled(lambda: db.check_key(password), now):
+            raise LockError("Senha incorreta.", 401)
+        db.set_key(password)
+        _state.update(unlocked=True, last_seen=now)
+    for fn in _on_open:
+        try:
+            fn()
+        except Exception as e:  # tarefa da abertura nunca impede de usar o app
+            logger.warning("Tarefa da abertura falhou: %s", e)
+
+
+def set_password(new_password: str, current_password: str = "", now: Optional[float] = None) -> Dict[str, Any]:
+    """Define a senha (cifra o banco), troca (pede a atual) ou remove (new vazio, pede a atual)."""
+    if not encryption_available():
+        raise LockError("A criptografia do banco não está disponível nesta instalação.")
+    if db.encrypted:
+        with _lock:
+            ok = _throttled(lambda: hmac.compare_digest(
+                current_password.encode(), (db.key or "").encode()), now or time.monotonic())
+        if not ok:
+            raise LockError("Senha atual incorreta.", 401)
+    elif not new_password:
+        raise LockError("O app não tem senha.")
+    try:
+        return db_password.change_database_key(new_password or None)
+    except db_password.PasswordError as e:
+        raise LockError(str(e)) from e
 
 
 def set_timeout(minutes: int) -> None:

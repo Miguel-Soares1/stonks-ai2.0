@@ -31,8 +31,8 @@ FRONTEND_DIR = Path(__file__).resolve().parent / "frontend"
 # ficam abertas: isso só acontece rodando a API à mão em modo desenvolvimento.
 API_TOKEN = os.environ.get("STONKS_API_TOKEN", "")
 TOKEN_HEADER = "x-stonks-token"
-# Liberadas com o app bloqueado. Trocar o PIN e o tempo de bloqueio não: só desbloqueado.
-LOCK_FREE_PATHS = {"/api/status", "/api/boot", "/api/lock", "/api/lock/unlock", "/api/lock/lock"}
+# Liberadas com o app bloqueado. Trocar o PIN, a senha e o tempo de bloqueio não: só desbloqueado.
+LOCK_FREE_PATHS = {"/api/status", "/api/boot", "/api/lock", "/api/lock/unlock", "/api/lock/lock", "/api/lock/open"}
 
 SECURITY_HEADERS = {
     # Só scripts e estilos do próprio app; nenhum recurso externo; não pode ser embutido em outro site
@@ -49,10 +49,8 @@ SECURITY_HEADERS = {
 logger = logging.getLogger("stonks_ai.desktop")
 
 
-@asynccontextmanager
-async def lifespan(_: FastAPI):
-    if not API_TOKEN:
-        logger.warning("API local sem token (modo desenvolvimento). Não exponha esta porta.")
+def open_tasks() -> None:
+    """Tarefas da abertura do app. Com o banco cifrado, rodam depois que a senha o abre."""
     # Equivalente ao `stonks init`: tabelas, categorias, contas e alertas padrão.
     # Só cria o que falta, então é seguro rodar a cada abertura do app.
     db.initialize()
@@ -69,6 +67,19 @@ async def lifespan(_: FastAPI):
             logger.info("Backup semanal criado.")
     except Exception as e:  # backup nunca impede o app de abrir
         logger.warning("Backup automático falhou: %s", e)
+
+
+lock.on_open(open_tasks)
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    if not API_TOKEN:
+        logger.warning("API local sem token (modo desenvolvimento). Não exponha esta porta.")
+    if lock.sealed():
+        logger.info("Banco protegido por senha: as tarefas da abertura esperam a senha.")
+    else:
+        open_tasks()
     yield
 
 
@@ -88,7 +99,8 @@ async def protect(request: Request, call_next):
     # Com PIN, os dados só saem depois de desbloquear; status e desbloquear ficam livres
     if path.startswith("/api/") and path not in LOCK_FREE_PATHS:
         if lock.is_locked():
-            return JSONResponse(status_code=423, content={"detail": "App bloqueado. Digite o PIN."}, headers=SECURITY_HEADERS)
+            what = "a senha" if lock.sealed() else "o PIN"
+            return JSONResponse(status_code=423, content={"detail": f"App bloqueado. Digite {what}."}, headers=SECURITY_HEADERS)
         lock.touch()
     response = await call_next(request)
     response.headers.update(SECURITY_HEADERS)

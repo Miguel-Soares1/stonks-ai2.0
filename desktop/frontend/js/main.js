@@ -1,4 +1,4 @@
-// Ponto de entrada: roteamento por hash, tema, ocultar valores, bloqueio por PIN,
+// Ponto de entrada: roteamento por hash, tema, ocultar valores, bloqueio por PIN ou senha,
 // status da IA, conversa flutuante, busca (Ctrl K) e importação por arrastar.
 
 import { api, esc, setHideValues, valuesHidden, $, $$ } from "./core.js";
@@ -105,11 +105,40 @@ $("#hide-toggle").addEventListener("click", () => {
   route(); // redesenha a tela com os valores mascarados (ou não)
 });
 
-// ── Bloqueio por PIN ────────────────────────────────────
+// ── Bloqueio por PIN ou senha ───────────────────────────
+// Com o banco cifrado, o app abre "lacrado" e pede a senha; depois, o PIN (se houver)
+// bloqueia a tela após um tempo sem uso.
 
 const lockScreen = $("#lock-screen");
+let lockMode = "pin";
 
-function showLock() {
+function setLockMode(st) {
+  lockMode = st && st.sealed ? "password" : "pin";
+  const input = $("#lock-pin");
+  const note = $("#lock-note");
+  input.classList.toggle("is-password", lockMode === "password");
+  if (lockMode === "password") {
+    $("#lock-hint").textContent = "Digite a senha do Stonks AI para abrir seus dados.";
+    input.removeAttribute("inputmode");
+    input.removeAttribute("pattern");
+    input.maxLength = 128;
+    input.setAttribute("aria-label", "Senha");
+    // Arquivo que não abre sem senha, mas ninguém definiu senha neste PC: talvez corrompido
+    note.hidden = Boolean(st.password_expected);
+    note.textContent = "Se a senha foi definida em outro computador, digite-a aqui. Se você nunca definiu uma senha, "
+      + "o arquivo de dados pode estar corrompido: veja \"Solução de problemas\" na documentação.";
+  } else {
+    $("#lock-hint").textContent = "Digite seu PIN para ver suas finanças.";
+    input.setAttribute("inputmode", "numeric");
+    input.setAttribute("pattern", "[0-9]*");
+    input.maxLength = 8;
+    input.setAttribute("aria-label", "PIN");
+    note.hidden = true;
+  }
+}
+
+async function showLock(st) {
+  setLockMode(st || await api("/api/lock").catch(() => null));
   if (!lockScreen.hidden) return;
   closeChat();
   outlet.replaceChildren(); // nada de dados por trás da tela de bloqueio
@@ -121,10 +150,10 @@ function showLock() {
 
 function applyLockStatus(lock) {
   $("#lock-now").hidden = !lock.enabled;
-  if (lock.locked) showLock();
+  if (lock.locked) showLock(lock);
 }
 
-window.addEventListener("stonks:locked", showLock);
+window.addEventListener("stonks:locked", () => showLock());
 $("#lock-now").addEventListener("click", async () => {
   await api("/api/lock/lock", { method: "POST" }).catch(() => {});
   showLock();
@@ -132,8 +161,10 @@ $("#lock-now").addEventListener("click", async () => {
 $("#lock-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const err = $("#lock-error");
+  const value = $("#lock-pin").value;
   try {
-    await api("/api/lock/unlock", { method: "POST", body: { pin: $("#lock-pin").value } });
+    if (lockMode === "password") await api("/api/lock/open", { method: "POST", body: { password: value } });
+    else await api("/api/lock/unlock", { method: "POST", body: { pin: value } });
     lockScreen.hidden = true;
     route();
     loadStatus();

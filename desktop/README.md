@@ -93,6 +93,7 @@ Mantenha `AppVersion` do `.iss` igual à versão do `pyproject.toml`.
 | Janela em modo privado | A WebView não grava cache, cookies nem histórico das páginas em disco. |
 | Respostas da IA | O texto é escapado antes de virar HTML; uma resposta maliciosa não consegue injetar scripts. |
 | Bloqueio por PIN | Opcional (Ajustes). Com PIN, a API responde 423 a qualquer rota de dados até o PIN ser digitado, e bloqueia de novo após um tempo sem uso (5 min a 1 h, ou só ao abrir). O PIN fica como hash scrypt com sal; erros seguidos (ao desbloquear ou ao trocar o PIN) aumentam a espera; trocar o PIN só com o app desbloqueado. Não criptografa o banco: protege o app aberto, não os arquivos. Esqueceu o PIN? Com o app fechado, apague `pin_hash` em `config.yaml`. |
+| Senha do app | Opcional (Ajustes → Senha do app). Cifra o banco e os backups com SQLCipher (AES-256; chave derivada da senha pelo PBKDF2 do SQLCipher). A senha não é gravada: o app abre lacrado e pede a senha; até lá a API responde 423 e o banco nem é aberto. Trocar ou remover converte também os backups. **Senha esquecida não tem recuperação.** Ver ADR 029. |
 | Ocultar valores | O botão de olho no topo troca todos os valores pessoais por `R$ ••••`, inclusive nas respostas da IA. |
 | IA só local | A IA roda no Ollama, no seu computador: perguntas, cotações e resumos do mês não saem dele. Não há chave de API para guardar (ADR 025). |
 | Backup | Cópia automática semanal (guarda as 8 últimas) em `backups/` dentro da pasta de dados, mais backup manual e restauração em Ajustes. Restaurar salva antes uma cópia do estado atual. |
@@ -162,10 +163,11 @@ desktop/
 | `GET/PUT /api/settings`, `GET /api/settings/ollama-models` | Ajustes |
 | `GET /api/boot` | Tema, ocultar valores e estado do bloqueio (liberada com o app bloqueado) |
 | `GET /api/lock`, `POST /api/lock/unlock`, `POST /api/lock/lock`, `PUT /api/lock/pin`, `PUT /api/lock/timeout` | Bloqueio por PIN |
+| `POST /api/lock/open`, `PUT /api/lock/password` | Senha do app: abrir o banco cifrado; definir, trocar ou remover a senha (cifra/decifra banco e backups) |
 | `PUT /api/settings/hide-values` | Ocultar valores |
 | `GET /api/category-rules`, `DELETE /api/category-rules/{estabelecimento}` | Regras de categoria aprendidas |
-| `GET/POST /api/backups`, `POST /api/backups/{nome}/restore` | Listar, criar e restaurar backups |
-| `POST /api/backups/restore-file`, `POST /api/backups/open-folder` | Restaurar de um arquivo `.db`; abrir a pasta no Explorer |
+| `GET/POST /api/backups`, `POST /api/backups/{nome}/restore` | Listar, criar e restaurar backups (backup de outra senha: 428, e a senha vai no corpo como `password`) |
+| `POST /api/backups/restore-file`, `POST /api/backups/open-folder` | Restaurar de um arquivo `.db` (senha de backup cifrado no cabeçalho `X-Backup-Password`, codificada como URL); abrir a pasta no Explorer |
 
 ## Logo
 
@@ -185,5 +187,4 @@ senão o Windows mostraria a logo do Python na barra de tarefas.
 
 O projeto é gratuito: nada que custe dinheiro entra (por isso o executável não é assinado; ver o README).
 
-1. Criptografar o banco.
-2. Windows Hello no lugar do PIN.
+1. Windows Hello no lugar do PIN.

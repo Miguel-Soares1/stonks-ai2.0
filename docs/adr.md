@@ -928,5 +928,42 @@ O ADR 027 deixou a IA preparar gastos, aportes e itens da watchlist, mas compras
 
 ---
 
+## ADR 029: Senha do app: banco e backups cifrados com SQLCipher
+
+**Status:** ✅ Aceito
+**Data:** 2026-12
+**Tipo:** 🔒 Segurança
+
+### Contexto
+O PIN (ADR 018) protege a tela do app, mas o `stonks_ai.db` fica em texto aberto: quem copia a pasta de dados, o HD, um backup num pendrive ou na nuvem lê tudo com qualquer leitor de SQLite. Havia duas formas de obter a chave: a DPAPI do Windows (transparente, presa ao login do Windows) ou uma senha digitada ao abrir. O Miguel escolheu a **senha própria do app**: protege também contra quem entra no login dele, e um backup abre em outro computador com a senha.
+
+### Decisão
+- **SQLCipher** (`sqlcipher3`, gratuito, wheel para Windows) cifra o arquivo inteiro com AES-256. A chave vem da senha pelo PBKDF2-HMAC-SHA512 do próprio SQLCipher (256 mil iterações, sal no arquivo). **A senha não é gravada em lugar nenhum**: fica só na memória enquanto o app está aberto.
+- **Opcional**, em Ajustes → Senha do app: definir (com a caixa "Entendo que, se eu esquecer a senha, meus dados e backups não podem ser recuperados"), trocar ou remover. Mínimo de 8 caracteres.
+- **App lacrado ao abrir:** se o arquivo não começa com o cabeçalho do SQLite, a API não abre o banco e responde 423 a tudo, exceto status e `POST /api/lock/open`. A tela de bloqueio pede a senha; senha certa abre o banco e roda as tarefas da abertura (tabelas, recorrentes, backup semanal). A espera crescente após erros é a mesma do PIN. O PIN, se houver, continua bloqueando a tela após um tempo sem uso.
+- **Cifrar, trocar e remover = copiar e trocar:** `sqlcipher_export` grava uma cópia no formato novo, a cópia é conferida (integridade e linhas de cada tabela) e só então substitui o original. Novas conexões esperam durante a troca.
+- **Backups seguem a senha:** saem cifrados com a senha atual. Ao definir, trocar ou remover a senha, os backups que abrem com a senha antiga são convertidos; senão um backup antigo sem senha deixaria tudo exposto. Restaurar um backup de outra senha pede a senha dele (HTTP 428) e o converte para o formato atual.
+- **Arquivo corrompido x cifrado:** por fora são iguais (sem cabeçalho, páginas inteiras). `security.db_encrypted` no `config.yaml` diz se uma senha foi definida neste PC; se não foi, a tela de bloqueio avisa que o arquivo pode estar corrompido.
+- **Os alertas de preço** na bandeja esperam a senha; abrindo com o Windows, uma notificação pede para abrir o app. O CLI (`stonks ...`) pede a senha no terminal.
+
+### Alternativas Consideradas
+| Alternativa | Prós | Contras |
+|---|---|---|
+| **Senha do app (escolhida)** | Protege contra cópia dos arquivos e contra quem usa o login do Windows; backup abre em qualquer PC com a senha | Senha esquecida = dados perdidos; uma senha a mais para digitar |
+| DPAPI do Windows | Nada a digitar | Quem entra no login do Windows abre tudo; backups só abrem neste PC e nesta conta |
+| Criptografar só os backups | Simples | O banco do dia a dia continua aberto no disco |
+| BitLocker / Criptografia do dispositivo | Protege o disco todo, gratuito no Windows 11 | Não depende do app, não protege backups copiados para fora, nem existe em todo PC |
+
+### Consequências
+- ✅ Sem a senha, o banco e os backups são bytes aleatórios; testado: o `sqlite3` comum responde "file is not a database"
+- ✅ Backups convertidos junto; restaurar de outra senha ou de um backup sem senha funciona e mantém o formato atual
+- ✅ 10 testes de API novos e um e2e (definir a senha na tela, reiniciar, senha errada, senha certa)
+- ❌ **Esquecer a senha = perder os dados.** Não há recuperação, de propósito
+- ❌ A cópia sem criptografia apagada ao cifrar pode continuar recuperável no disco por um tempo (o Windows não sobrescreve arquivos apagados). Para isso, a Criptografia do dispositivo/BitLocker
+- ❌ Planilhas exportadas (`.xlsx` em Downloads) não são cifradas
+- ❌ Com o app aberto, a senha está na memória do processo
+
+---
+
 > Este documento deve ser atualizado sempre que uma nova decisão arquitetural for tomada.  
 > Consulte também: [`MEMORY.md`](../MEMORY.md) | [`licoes.md`](../licoes.md)

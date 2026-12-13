@@ -2,6 +2,7 @@ click>=8.1
 rich>=13.0
 questionary>=2.0
 sqlalchemy>=2.0
+sqlcipher3>=0.6
 yfinance>=0.2
 pandas>=2.0
 openpyxl>=3.1

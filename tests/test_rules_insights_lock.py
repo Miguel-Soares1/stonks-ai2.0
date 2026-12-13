@@ -200,7 +200,10 @@ def lock(monkeypatch):
 
 class TestLock:
     def test_no_pin_means_unlocked(self, lock):
-        assert lock.status() == {"enabled": False, "locked": False, "timeout_minutes": 10, "retry_after_seconds": 0}
+        st = lock.status()
+        assert {k: st[k] for k in ("enabled", "locked", "timeout_minutes", "retry_after_seconds", "sealed", "encrypted")} == {
+            "enabled": False, "locked": False, "timeout_minutes": 10, "retry_after_seconds": 0,
+            "sealed": False, "encrypted": False}
 
     def test_pin_is_hashed_and_unlocks(self, lock):
         lock.set_pin("1234")

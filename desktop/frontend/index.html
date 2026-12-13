@@ -117,9 +117,10 @@
     <form class="lock-card" id="lock-form" autocomplete="off">
       <svg aria-hidden="true"><use href="#i-lock"/></svg>
       <h1>Stonks AI está bloqueado</h1>
-      <p class="muted">Digite seu PIN para ver suas finanças.</p>
+      <p class="muted" id="lock-hint">Digite seu PIN para ver suas finanças.</p>
       <input id="lock-pin" name="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8"
              aria-label="PIN" required autofocus>
+      <p class="muted small" id="lock-note" hidden></p>
       <p class="form-error" id="lock-error" role="alert" hidden></p>
       <button class="btn btn-primary" type="submit">Desbloquear</button>
     </form>

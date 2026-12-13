@@ -4,7 +4,8 @@ import os
 import sys
 import tempfile
 from pathlib import Path
-from typing import Any, Dict, List, Literal
+from typing import Any, Dict, List, Literal, Optional
+from urllib.parse import unquote
 
 import httpx
 from fastapi import APIRouter, HTTPException, Request
@@ -175,9 +176,47 @@ def lock_set_timeout(body: LockTimeoutIn) -> Dict[str, Any]:
     return _lock_call(lock.set_timeout, body.minutes)
 
 
+# ── Senha do app (banco cifrado, ADR 029) ───────────────────────────────
+
+class OpenIn(BaseModel):
+    password: str = Field(max_length=256)
+
+
+class PasswordIn(BaseModel):
+    new_password: str = Field(default="", max_length=256)  # vazio remove a senha
+    current_password: str = Field(default="", max_length=256)
+
+
+@router.post("/lock/open")
+def lock_open(body: OpenIn) -> Dict[str, Any]:
+    """Abre o banco cifrado com a senha (liberada com o app lacrado)."""
+    return _lock_call(lock.open_database, body.password)
+
+
+@router.put("/lock/password")
+def lock_set_password(body: PasswordIn) -> Dict[str, Any]:
+    """Define a senha (cifra o banco e os backups), troca ou remove."""
+    try:
+        result = lock.set_password(body.new_password, body.current_password)
+    except lock.LockError as e:
+        raise HTTPException(status_code=e.status, detail=str(e))
+    reset_agents()
+    return {**lock.status(), **result}
+
+
 # ── Backup ──────────────────────────────────────────────────────────────
 
 MAX_RESTORE_BYTES = 500 * 1024 * 1024
+# 428: o backup é cifrado com outra senha; a tela pede a senha dele e manda de novo
+NEEDS_PASSWORD = 428
+
+
+def _backup_error(e: "backup.BackupError") -> HTTPException:
+    return HTTPException(status_code=NEEDS_PASSWORD if e.needs_password else 422, detail=str(e))
+
+
+class RestoreIn(BaseModel):
+    password: Optional[str] = Field(default=None, max_length=256)
 
 
 @router.get("/backups")
@@ -194,18 +233,23 @@ def backup_create() -> Dict[str, Any]:
 
 
 @router.post("/backups/{name}/restore")
-def backup_restore(name: str) -> Dict[str, Any]:
+def backup_restore(name: str, body: Optional[RestoreIn] = None) -> Dict[str, Any]:
     try:
-        result = backup.restore_backup(backup.backup_path(name))
+        result = backup.restore_backup(backup.backup_path(name), body.password if body else None)
     except backup.BackupError as e:
-        raise HTTPException(status_code=422, detail=str(e))
+        raise _backup_error(e)
     reset_agents()
     return result
 
 
 @router.post("/backups/restore-file")
 async def backup_restore_file(request: Request) -> Dict[str, Any]:
-    """Restaura a partir de um arquivo .db escolhido pelo usuário (o corpo é o arquivo)."""
+    """Restaura a partir de um arquivo .db escolhido pelo usuário (o corpo é o arquivo).
+
+    A senha de um backup cifrado vem no cabeçalho X-Backup-Password (codificada como URL,
+    porque cabeçalho só aceita texto simples).
+    """
+    password = unquote(request.headers.get("x-backup-password", "")) or None
     content = await request.body()
     if not content:
         raise HTTPException(status_code=422, detail="O arquivo está vazio.")
@@ -215,9 +259,9 @@ async def backup_restore_file(request: Request) -> Dict[str, Any]:
         path = Path(tmp) / "restaurar.db"
         path.write_bytes(content)
         try:
-            result = backup.restore_backup(path)
+            result = backup.restore_backup(path, password)
         except backup.BackupError as e:
-            raise HTTPException(status_code=422, detail=str(e))
+            raise _backup_error(e)
     reset_agents()
     return result
 

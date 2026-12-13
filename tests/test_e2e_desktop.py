@@ -33,33 +33,42 @@ def _free_port() -> int:
         return s.getsockname()[1]
 
 
-@pytest.fixture(scope="module")
-def base_url(tmp_path_factory):
-    port = _free_port()
-    env = {**os.environ, "STONKS_DATA_DIR": str(tmp_path_factory.mktemp("dados")), "PYTHONIOENCODING": "utf-8",
+def _start_server(data_dir: Path, home: Path, log_path: Path, port: int):
+    """Sobe a API real num processo à parte, com os dados em `data_dir`."""
+    env = {**os.environ, "STONKS_DATA_DIR": str(data_dir), "PYTHONIOENCODING": "utf-8",
            # Exportações iriam para a pasta Downloads de quem roda os testes
-           "USERPROFILE": str(tmp_path_factory.mktemp("home")), "HOME": str(tmp_path_factory.mktemp("home2"))}
+           "USERPROFILE": str(home), "HOME": str(home)}
     env.pop("STONKS_API_TOKEN", None)
-    log = open(tmp_path_factory.mktemp("log") / "server.log", "w")
+    log = open(log_path, "a")
     proc = subprocess.Popen(
         [sys.executable, "-m", "uvicorn", "desktop.api:app", "--port", str(port)],
         cwd=REPO, env=env, stdout=log, stderr=subprocess.STDOUT,
     )
     url = f"http://127.0.0.1:{port}"
+    for _ in range(120):
+        try:
+            urllib.request.urlopen(url + "/api/boot", timeout=1)
+            return proc, log, url
+        except OSError:
+            time.sleep(0.25)
+    _stop_server(proc, log)
+    pytest.fail("A API não subiu a tempo.")
+
+
+def _stop_server(proc, log) -> None:
+    proc.terminate()
+    proc.wait(timeout=10)
+    log.close()
+
+
+@pytest.fixture(scope="module")
+def base_url(tmp_path_factory):
+    proc, log, url = _start_server(tmp_path_factory.mktemp("dados"), tmp_path_factory.mktemp("home"),
+                                   tmp_path_factory.mktemp("log") / "server.log", _free_port())
     try:
-        for _ in range(120):
-            try:
-                urllib.request.urlopen(url + "/api/boot", timeout=1)
-                break
-            except OSError:
-                time.sleep(0.25)
-        else:
-            pytest.fail("A API não subiu a tempo.")
         yield url
     finally:
-        proc.terminate()
-        proc.wait(timeout=10)
-        log.close()
+        _stop_server(proc, log)
 
 
 def call(base_url, method, path, body=None):
@@ -256,6 +265,45 @@ def test_pin_lock_and_unlock(page, base_url):
         page.wait_for_selector("#view section")
     finally:
         call(base_url, "PUT", "/api/lock/pin", {"new_pin": "", "current_pin": "1234"})
+
+
+def test_app_password_encrypts_and_asks_on_open(app_browser, tmp_path):
+    """Senha definida em Ajustes; "fechar e abrir o app" (reiniciar a API) pede a senha."""
+    pytest.importorskip("sqlcipher3")
+    data, home, log_path, port = tmp_path / "dados", tmp_path / "home", tmp_path / "server.log", _free_port()
+    proc, log, url = _start_server(data, home, log_path, port)
+    pg = app_browser.new_page(viewport={"width": 1366, "height": 860})
+    try:
+        call(url, "POST", "/api/transactions", {"description": "Conta secreta", "amount": 77, "date": date.today().isoformat()})
+        pg.goto(url + "/#ajustes")
+        pg.click("[data-pw=set]")
+        pg.fill("#f-new_password", "minha senha longa")
+        pg.fill("#f-confirm", "minha senha longa")
+        pg.click("dialog .btn-primary")
+        assert pg.locator("dialog[open] .form-error").inner_text() == ""  # o aviso é obrigatório
+        pg.check("#f-ack")
+        pg.click("dialog .btn-primary")
+        pg.wait_for_selector("[data-pw=change]")
+        assert (data / "stonks_ai.db").read_bytes()[:16] != b"SQLite format 3\x00"
+
+        _stop_server(proc, log)
+        proc, log, url = _start_server(data, home, log_path, port)
+        pg.goto(url + "/#transacoes")
+        pg.wait_for_selector("#lock-screen", state="visible")
+        assert pg.get_attribute("#lock-pin", "aria-label") == "Senha"
+        assert pg.locator("#view").inner_text() == ""
+        assert pg.locator("#lock-note").is_hidden()  # a senha foi definida neste PC
+
+        pg.fill("#lock-pin", "senha errada")
+        pg.click("#lock-form button")
+        pg.wait_for_selector("#lock-error:has-text('Senha incorreta')")
+        pg.fill("#lock-pin", "minha senha longa")
+        pg.click("#lock-form button")
+        pg.wait_for_selector("#lock-screen", state="hidden")
+        pg.wait_for_selector("text=Conta secreta")
+    finally:
+        pg.close()
+        _stop_server(proc, log)
 
 
 def test_import_b3_statement_into_portfolio(page, tmp_path):

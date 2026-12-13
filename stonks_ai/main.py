@@ -1205,6 +1205,17 @@ def cli(ctx, version_flag: bool):
             console.print(f"Stonks AI v{__version__}")
             return
 
+        # Banco protegido por senha (definida no app desktop): pede a senha no terminal
+        if ctx.invoked_subcommand is not None and db.sealed:
+            for _ in range(3):
+                password = click.prompt("Senha do Stonks AI", hide_input=True, default="", show_default=False)
+                if password and db.check_key(password):
+                    db.set_key(password)
+                    break
+                console.print("[red]Senha incorreta.[/]")
+            else:
+                ctx.exit(1)
+
         if ctx.invoked_subcommand is None:
             print_banner()
             console.print("[bold]Comandos disponíveis:[/]")

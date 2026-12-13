@@ -30,6 +30,9 @@ a = Analysis(
         "openpyxl",
         # pystray escolhe o backend da bandeja em tempo de execução
         "pystray._win32",
+        # SQLCipher (senha do app): importado dentro de try, com módulo nativo
+        "sqlcipher3",
+        "sqlcipher3.dbapi2",
     ],
     excludes=[
         # Só a interface Streamlit/CLI usa estes; o app desktop não precisa

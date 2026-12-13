@@ -32,7 +32,9 @@
 
 | Código | Erro | Causa | Solução |
 |--------|------|-------|---------|
-| **DB-001** | DB não inicializado | `stonks init` não foi executado | Execute `stonks init` |
+| **DB-001** | DB não inicializado ou não abre | `stonks init` não foi executado; ou o arquivo está cifrado (falta a senha) ou corrompido | Execute `stonks init`; se definiu senha, digite-a; senão, veja "O app pede uma senha que eu nunca defini" |
+| **DB-004** | Banco protegido por senha | O banco foi cifrado em Ajustes → Senha do app | Abra o app e digite a senha (o CLI pede no terminal) |
+| **DB-005** | Criptografia indisponível | Falta o pacote `sqlcipher3` | `pip install sqlcipher3` (no app instalado ele já vem) |
 | **DB-002** | Migração | Schema desatualizado | Execute `stonks init` para recriar |
 | **DB-003** | Disco/IO | Problema de permissão ou disco cheio | Verifique espaço e permissões |
 | **CFG-001** | YAML inválido | config.yaml corrompido | Delete e execute `stonks init` |
@@ -70,7 +72,21 @@ O PIN protege o app aberto, mas não criptografa os dados, então nada se perde:
 4. Abra o app e defina um PIN novo em Ajustes, se quiser.
 
 ### "Muitas tentativas. Aguarde N s."
-Depois de 3 PINs errados seguidos, cada erro novo aumenta a espera (5 s, 10 s, 20 s... até 5 minutos). Espere o tempo indicado e digite o PIN certo.
+Depois de 3 PINs (ou senhas) errados seguidos, cada erro novo aumenta a espera (5 s, 10 s, 20 s... até 5 minutos). Espere o tempo indicado e digite o certo.
+
+### Esqueci a senha do app
+**Não há como recuperar.** A senha não fica guardada em lugar nenhum, nem no app: ela é a própria chave da criptografia. Sem ela, o banco e os backups criados depois dela são ilegíveis para qualquer pessoa.
+- Se você tem um backup **de antes de definir a senha** (copiado para fora da pasta de backups, que é convertida junto), dá para recomeçar com ele: feche o app, mova o `stonks_ai.db` para outro lugar (não apague, caso lembre a senha depois), abra o app e restaure esse backup em Ajustes → Backup → Restaurar de um arquivo.
+- Se lembrar a senha antiga de um backup, Ajustes → Backup → Restaurar pede a senha dele.
+
+### O app pede uma senha que eu nunca defini
+Um arquivo cifrado e um arquivo muito corrompido são iguais por fora. Se você nunca definiu uma senha (e o aviso abaixo do campo aparece), o `stonks_ai.db` provavelmente se corrompeu:
+1. Feche o app (inclusive na bandeja: botão direito → Sair).
+2. Na pasta de dados (`%APPDATA%\StonksAI` no app instalado), renomeie `stonks_ai.db` para `stonks_ai-com-problema.db`.
+3. Abra o app (ele cria um banco vazio) e restaure o backup mais recente em Ajustes → Backup.
+
+### Os alertas de preço pararam depois que defini a senha
+Com a senha, os alertas da bandeja só começam depois que você abre o app e digita a senha (o app não consegue ler a watchlist antes). Se o app abre com o Windows, uma notificação lembra disso.
 
 ### Restaurei um backup errado
 Antes de cada restauração, o app salva uma cópia de como os dados estavam, com o tipo **"Antes de restaurar"** na lista de Ajustes → Backup. Restaure essa cópia para voltar.
