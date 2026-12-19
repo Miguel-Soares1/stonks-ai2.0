@@ -1,6 +1,6 @@
 // Início: o mês contado em uma frase, ritmo de gastos, gráficos, metas e watchlist.
 
-import { aiPanel, api, brl, brlCompact, changeHtml, esc, icon, money, monthName, monthTitle, pct, shortDate, valuesHidden, $ } from "../core.js";
+import { aiPanel, api, brl, brlCompact, changeHtml, esc, icon, money, monthName, monthTitle, pct, shortDate, showSaved, toast, valuesHidden, $ } from "../core.js";
 import { groupedBars, lineChart } from "../charts.js";
 
 const today = new Date();
@@ -16,6 +16,7 @@ export async function render(root) {
         <button class="icon-btn" id="month-prev" type="button" aria-label="Mês anterior">${icon("left")}</button>
         <button class="icon-btn" id="month-next" type="button" aria-label="Próximo mês">${icon("right")}</button>
       </div>
+      <button class="btn" id="month-pdf" type="button">${icon("download")}<span>Relatório em PDF</span></button>
     </div>
     <div class="kpis" id="kpis"></div>
     <div class="story" id="story" aria-live="polite"></div>
@@ -34,10 +35,24 @@ export async function render(root) {
 
   $("#month-prev", root).addEventListener("click", () => shiftMonth(root, -1));
   $("#month-next", root).addEventListener("click", () => shiftMonth(root, 1));
+  $("#month-pdf", root).addEventListener("click", (e) => exportMonth(e.currentTarget));
   loadMonth(root);
   loadMonths(root);
   loadWatchlist(root);
   loadPortfolio(root);
+}
+
+// O PDF do mês que está na tela, salvo na pasta Downloads
+async function exportMonth(btn) {
+  btn.disabled = true; // no mês atual, as cotações da carteira podem levar alguns segundos
+  try {
+    const saved = await api("/api/export/month", { method: "POST", body: { year: state.year, month: state.month } });
+    await showSaved(saved, "Relatório salvo");
+  } catch (e) {
+    toast(e.message, "error");
+  } finally {
+    btn.disabled = false;
+  }
 }
 
 function shiftMonth(root, delta) {

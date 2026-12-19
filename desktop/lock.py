@@ -15,6 +15,9 @@ Senha do app (ADR 029): com o banco cifrado, o app abre "lacrado" (nenhuma rota 
 responde, o banco nem é aberto) até a senha ser digitada. A senha abre o banco; o PIN, se
 houver, continua bloqueando a tela depois de um tempo sem uso. A mesma espera crescente
 vale para PIN e senha.
+
+Windows Hello (ADR 031): opcional, no lugar de digitar o PIN. O PIN continua valendo, para
+quando o leitor falhar. O Hello não abre o banco cifrado: aí só a senha serve.
 """
 
 import hashlib
@@ -25,6 +28,7 @@ import threading
 import time
 from typing import Any, Callable, Dict, List, Optional
 
+from desktop import hello
 from stonks_ai import db_password
 from stonks_ai.config import config
 from stonks_ai.database import db, encryption_available
@@ -71,6 +75,10 @@ def enabled() -> bool:
     return bool(config.get("security", "pin_hash", default=""))
 
 
+def hello_enabled() -> bool:
+    return enabled() and bool(config.get("security", "hello", default=False))
+
+
 def timeout_minutes() -> int:
     value = config.get("security", "lock_after_minutes", default=DEFAULT_TIMEOUT_MIN)
     return value if value in TIMEOUTS_MIN else DEFAULT_TIMEOUT_MIN
@@ -108,6 +116,7 @@ def status() -> Dict[str, Any]:
     retry = max(0.0, _state["retry_at"] - time.monotonic())
     return {
         "enabled": enabled(),
+        "hello": hello_enabled(),
         "locked": is_locked(),
         "sealed": db.sealed,
         # Lacrado sem senha definida neste PC: talvez o banco esteja corrompido (a tela explica)
@@ -154,6 +163,36 @@ def unlock(pin: str, now: Optional[float] = None) -> None:
     raise LockError("PIN incorreto.", 401)
 
 
+def _verify_hello(message: str) -> None:
+    try:
+        hello.verify(message)
+    except hello.HelloError as e:
+        raise LockError(str(e), 401) from e
+
+
+def unlock_with_hello() -> None:
+    """Desbloqueia a tela com o Windows Hello. Espera a pessoa responder ao diálogo do Windows."""
+    if db.sealed:
+        raise LockError("Digite a senha do app.", 423)
+    if not hello_enabled():
+        raise LockError("O Windows Hello não está ligado no app.")
+    _verify_hello("Desbloquear o Stonks AI")
+    # O diálogo pode ficar aberto por minutos: confere de novo se ainda vale
+    if db.sealed or not hello_enabled():
+        raise LockError("O Windows Hello foi desligado no app.", 401)
+    with _lock:
+        _state.update(unlocked=True, last_seen=time.monotonic(), failures=0, retry_at=0.0)
+
+
+def set_hello(on: bool) -> None:
+    """Liga ou desliga o Windows Hello. Ligar exige um PIN (a alternativa) e uma verificação."""
+    if on:
+        if not enabled():
+            raise LockError("Defina um PIN antes: ele é a alternativa se o Windows Hello falhar.")
+        _verify_hello("Usar o Windows Hello para desbloquear o Stonks AI")
+    config.set(on, "security", "hello")
+
+
 def lock_now() -> None:
     with _lock:
         _state["unlocked"] = False
@@ -168,6 +207,7 @@ def set_pin(new_pin: str, current_pin: str = "", now: Optional[float] = None) ->
             raise LockError("PIN atual incorreto.", 401)
     if not new_pin:
         config.set("", "security", "pin_hash")
+        config.set(False, "security", "hello")  # sem PIN não há o que desbloquear
         return
     _validate_pin(new_pin)
     config.set(_hash(new_pin, secrets.token_bytes(16)), "security", "pin_hash")

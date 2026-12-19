@@ -1,4 +1,4 @@
-"""Rotas de exportação: planilhas gravadas na pasta Downloads e abertas no Explorer."""
+"""Rotas de exportação: planilhas e PDF gravados na pasta Downloads e abertos no Explorer."""
 
 import subprocess
 import sys
@@ -15,6 +15,10 @@ router = APIRouter(prefix="/api/export")
 
 class YearIn(BaseModel):
     year: int = Field(ge=2000, le=2100)
+
+
+class MonthIn(YearIn):
+    month: int = Field(ge=1, le=12)
 
 
 class FileIn(BaseModel):
@@ -41,6 +45,21 @@ def export_ir(body: YearIn) -> Dict[str, str]:
     return _saved(reports.save(reports.ir_workbook(body.year), f"stonks-carteira-ir-{body.year}.xlsx"))
 
 
+@router.post("/month")
+def export_month(body: MonthIn) -> Dict[str, str]:
+    """Relatório do mês em PDF."""
+    from stonks_ai import reports_pdf  # o PyMuPDF demora a carregar: só quando alguém pede um PDF
+
+    today = date.today()
+    if (body.year, body.month) > (today.year, today.month):
+        raise HTTPException(status_code=422, detail="Escolha um mês que já começou.")
+    try:
+        report = reports_pdf.month_report(body.year, body.month)
+    except reports_pdf.EmptyMonth as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    return _saved(reports.save(report, f"stonks-relatorio-{body.year}-{body.month:02d}.pdf"))
+
+
 @router.post("/show", status_code=204)
 def show_in_folder(body: FileIn) -> None:
     """Abre o Explorer com o arquivo exportado selecionado.
@@ -49,7 +68,7 @@ def show_in_folder(body: FileIn) -> None:
     """
     folder = reports.export_dir().resolve()
     path = (folder / body.name).resolve()
-    if path.parent != folder or path.suffix.lower() != ".xlsx" or not path.is_file():
+    if path.parent != folder or path.suffix.lower() not in (".xlsx", ".pdf") or not path.is_file():
         raise HTTPException(status_code=404, detail="Arquivo não encontrado na pasta de exportação.")
     if sys.platform != "win32":
         raise HTTPException(status_code=501, detail="Disponível só no Windows.")

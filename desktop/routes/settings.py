@@ -11,7 +11,7 @@ import httpx
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from desktop import autostart, lock, updater
+from desktop import autostart, hello, lock, updater
 from desktop.state import financial_agent, reset_agents
 from stonks_ai import __version__, backup
 from stonks_ai.config import DATA_DIR, config
@@ -139,6 +139,10 @@ class PinIn(BaseModel):
     current_pin: str = Field(default="", max_length=32)
 
 
+class HelloIn(BaseModel):
+    enabled: bool
+
+
 class LockTimeoutIn(BaseModel):
     minutes: int
 
@@ -159,6 +163,24 @@ def lock_status() -> Dict[str, Any]:
 @router.post("/lock/unlock")
 def lock_unlock(body: UnlockIn) -> Dict[str, Any]:
     return _lock_call(lock.unlock, body.pin)
+
+
+@router.post("/lock/unlock-hello")
+def lock_unlock_hello() -> Dict[str, Any]:
+    """Abre o diálogo do Windows Hello e só responde quando a pessoa termina."""
+    return _lock_call(lock.unlock_with_hello)
+
+
+@router.get("/lock/hello")
+def lock_hello() -> Dict[str, Any]:
+    """O Windows Hello pode ser usado neste computador? Se não, por quê."""
+    reason = hello.unavailable_reason()
+    return {"available": not reason, "reason": reason}
+
+
+@router.put("/lock/hello")
+def lock_set_hello(body: HelloIn) -> Dict[str, Any]:
+    return _lock_call(lock.set_hello, body.enabled)
 
 
 @router.post("/lock/lock")

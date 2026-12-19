@@ -32,7 +32,8 @@ FRONTEND_DIR = Path(__file__).resolve().parent / "frontend"
 API_TOKEN = os.environ.get("STONKS_API_TOKEN", "")
 TOKEN_HEADER = "x-stonks-token"
 # Liberadas com o app bloqueado. Trocar o PIN, a senha e o tempo de bloqueio não: só desbloqueado.
-LOCK_FREE_PATHS = {"/api/status", "/api/boot", "/api/lock", "/api/lock/unlock", "/api/lock/lock", "/api/lock/open"}
+LOCK_FREE_PATHS = {"/api/status", "/api/boot", "/api/lock", "/api/lock/unlock", "/api/lock/unlock-hello",
+                   "/api/lock/lock", "/api/lock/open"}
 
 SECURITY_HEADERS = {
     # Só scripts e estilos do próprio app; nenhum recurso externo; não pode ser embutido em outro site

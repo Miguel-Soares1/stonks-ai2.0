@@ -116,6 +116,8 @@ function setLockMode(st) {
   lockMode = st && st.sealed ? "password" : "pin";
   const input = $("#lock-pin");
   const note = $("#lock-note");
+  const hello = Boolean(st && st.hello) && lockMode === "pin"; // o Hello não abre o banco cifrado
+  $("#lock-hello").hidden = !hello;
   input.classList.toggle("is-password", lockMode === "password");
   if (lockMode === "password") {
     $("#lock-hint").textContent = "Digite a senha do Stonks AI para abrir seus dados.";
@@ -128,7 +130,9 @@ function setLockMode(st) {
     note.textContent = "Se a senha foi definida em outro computador, digite-a aqui. Se você nunca definiu uma senha, "
       + "o arquivo de dados pode estar corrompido: veja \"Solução de problemas\" na documentação.";
   } else {
-    $("#lock-hint").textContent = "Digite seu PIN para ver suas finanças.";
+    $("#lock-hint").textContent = hello
+      ? "Use o Windows Hello ou digite seu PIN para ver suas finanças."
+      : "Digite seu PIN para ver suas finanças.";
     input.setAttribute("inputmode", "numeric");
     input.setAttribute("pattern", "[0-9]*");
     input.maxLength = 8;
@@ -137,7 +141,46 @@ function setLockMode(st) {
   }
 }
 
-async function showLock(st) {
+// O diálogo do Windows Hello abre sozinho uma vez por bloqueio, e só com a janela em uso:
+// nunca com o app na bandeja, nem logo depois de a pessoa clicar em "Bloquear agora".
+let helloPending = false;
+
+function autoHello() {
+  if (!helloPending || lockScreen.hidden || $("#lock-hello").hidden || !document.hasFocus()) return;
+  unlockWithHello();
+}
+
+async function unlockWithHello() {
+  helloPending = false;
+  const btn = $("#lock-hello");
+  if (btn.disabled) return;
+  btn.disabled = true;
+  $("#lock-error").hidden = true;
+  try {
+    await api("/api/lock/unlock-hello", { method: "POST" });
+    if (!lockScreen.hidden) unlocked(); // o PIN pode ter sido digitado com o diálogo aberto
+  } catch (ex) {
+    showLockError(ex.message);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function showLockError(message) {
+  $("#lock-error").textContent = message;
+  $("#lock-error").hidden = false;
+  $("#lock-pin").value = "";
+  $("#lock-pin").focus();
+}
+
+function unlocked() {
+  lockScreen.hidden = true;
+  route();
+  loadStatus();
+  watchUpdate();
+}
+
+async function showLock(st, { auto = true } = {}) {
   setLockMode(st || await api("/api/lock").catch(() => null));
   if (!lockScreen.hidden) return;
   closeChat();
@@ -146,6 +189,8 @@ async function showLock(st) {
   $("#lock-error").hidden = true;
   $("#lock-pin").value = "";
   $("#lock-pin").focus();
+  helloPending = auto;
+  autoHello();
 }
 
 function applyLockStatus(lock) {
@@ -155,25 +200,20 @@ function applyLockStatus(lock) {
 
 window.addEventListener("stonks:locked", () => showLock());
 $("#lock-now").addEventListener("click", async () => {
-  await api("/api/lock/lock", { method: "POST" }).catch(() => {});
-  showLock();
+  const st = await api("/api/lock/lock", { method: "POST" }).catch(() => null);
+  showLock(st, { auto: false });
 });
+$("#lock-hello").addEventListener("click", unlockWithHello);
+window.addEventListener("focus", autoHello);
 $("#lock-form").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const err = $("#lock-error");
   const value = $("#lock-pin").value;
   try {
     if (lockMode === "password") await api("/api/lock/open", { method: "POST", body: { password: value } });
     else await api("/api/lock/unlock", { method: "POST", body: { pin: value } });
-    lockScreen.hidden = true;
-    route();
-    loadStatus();
-    watchUpdate();
+    unlocked();
   } catch (ex) {
-    err.textContent = ex.message;
-    err.hidden = false;
-    $("#lock-pin").value = "";
-    $("#lock-pin").focus();
+    showLockError(ex.message);
   }
 });
 

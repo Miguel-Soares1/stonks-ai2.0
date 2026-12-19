@@ -26,7 +26,7 @@ import logging
 import uvicorn
 import webview
 
-from desktop import updater
+from desktop import hello, updater
 from desktop.icon import ICON_PATH
 from desktop.single_instance import SingleInstance
 from stonks_ai import price_alerts
@@ -154,6 +154,8 @@ def main() -> None:
         hidden=start_hidden,
         background_color="#000000" if _system_prefers_dark() else "#F2F4F7",
     )
+    # O diálogo do Windows Hello abre preso a esta janela
+    hello.set_window(lambda: window.native.Handle.ToInt64())
     quitting = threading.Event()
 
     def show_window() -> None:

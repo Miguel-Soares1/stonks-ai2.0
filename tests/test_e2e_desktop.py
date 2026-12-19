@@ -246,6 +246,55 @@ def test_organize_with_ai_button(page):
     assert calls["post"] == 2  # chamou até acabar
 
 
+def test_windows_hello_unlock(page, base_url):
+    """A tela com o Windows Hello ligado. O diálogo do Windows é simulado na resposta da API."""
+    calls = []
+
+    def with_hello(route):
+        response = route.fetch()
+        route.fulfill(response=response, json={**response.json(), "hello": True})
+
+    def hello_dialog(route):
+        calls.append(1)
+        if len(calls) == 1:
+            route.fulfill(status=401, json={"detail": "Verificação cancelada."})
+        else:
+            route.fulfill(json=call(base_url, "POST", "/api/lock/unlock", {"pin": "1234"}))
+
+    page.route("**/api/lock", with_hello)
+    page.route("**/api/lock/lock", with_hello)
+    page.route("**/api/lock/unlock-hello", hello_dialog)
+    call(base_url, "PUT", "/api/lock/pin", {"new_pin": "1234"})
+    try:
+        page.reload()
+        page.click("#lock-now")
+        page.wait_for_selector("#lock-hello", state="visible")
+        assert calls == []  # acabou de bloquear: o diálogo não abre sozinho
+        page.click("#lock-hello")
+        page.wait_for_selector("#lock-error:has-text('Verificação cancelada')")
+        page.click("#lock-hello")
+        page.wait_for_selector("#lock-screen", state="hidden")
+        page.wait_for_selector("#view section h1")
+        assert len(calls) == 2
+
+        # Bloqueou por falta de uso: ao voltar a usar, o diálogo abre sozinho
+        call(base_url, "POST", "/api/lock/lock")
+        with page.expect_response("**/api/lock/unlock-hello"):
+            page.evaluate("location.hash = '#metas'")
+        page.wait_for_selector("#lock-screen", state="hidden")
+        assert len(calls) == 3
+
+        # Nesta API não há janela do app: Ajustes mostra o motivo e não deixa ligar
+        page.unroute("**/api/lock")
+        page.evaluate("location.hash = '#ajustes'")
+        page.wait_for_selector("#hello-note:has-text('janela do app')")
+        assert page.is_disabled("input[name=hello]")
+        assert page.errors == []
+    finally:
+        call(base_url, "POST", "/api/lock/unlock", {"pin": "1234"})
+        call(base_url, "PUT", "/api/lock/pin", {"new_pin": "", "current_pin": "1234"})
+
+
 def test_pin_lock_and_unlock(page, base_url):
     call(base_url, "PUT", "/api/lock/pin", {"new_pin": "1234"})
     try:
@@ -343,11 +392,25 @@ def test_add_crypto_purchase_through_the_form(page):
     assert page.errors == []
 
 
+def test_export_month_to_pdf(page, base_url):
+    tx = call(base_url, "POST", "/api/transactions", {"description": "Mercado do PDF", "amount": 80})
+    try:
+        go(page, "inicio")
+        page.click("#month-pdf")
+        page.wait_for_selector("dialog.form-dialog h2:has-text('Relatório salvo')")
+        assert ".pdf está em" in page.locator("dialog.form-dialog").inner_text()
+        page.click("dialog.form-dialog button[value=cancel]")
+        page.wait_for_selector("#month-pdf:not([disabled])")
+        assert page.errors == []
+    finally:
+        call(base_url, "DELETE", f"/api/transactions/{tx['id']}")
+
+
 def test_export_transactions_to_excel(page):
     go(page, "transacoes")
     page.click("#export-btn")
     page.locator("dialog.form-dialog button[type=submit]").click()
     page.wait_for_selector("dialog.form-dialog h2:has-text('Planilha salva')")
-    assert ".xlsx foi salva em" in page.locator("dialog.form-dialog").inner_text()
+    assert ".xlsx está em" in page.locator("dialog.form-dialog").inner_text()
     page.click("dialog.form-dialog button[value=cancel]")
     assert page.errors == []

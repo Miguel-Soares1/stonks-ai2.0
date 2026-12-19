@@ -241,7 +241,7 @@ export function formDialog({ title, intro, fields, submitLabel, onSubmit, onOpen
   });
 }
 
-// ── Exportar planilha ───────────────────────────────────
+// ── Exportar planilha ou PDF ───────────────────────────────────
 // O app grava o arquivo na pasta Downloads (a janela não baixa arquivos como um navegador)
 
 export async function exportReport({ title, intro, path, year }) {
@@ -254,12 +254,16 @@ export async function exportReport({ title, intro, path, year }) {
     onSubmit: (v) => api(path, { method: "POST", body: { year: Number(v.year) } }),
   });
   if (!saved) return null;
+  await showSaved(saved, "Planilha salva");
+  return saved;
+}
+
+export async function showSaved(saved, title) {
   const show = await confirmDialog({
-    title: "Planilha salva", message: `${saved.name} foi salva em ${saved.folder}.`,
+    title, message: `O arquivo ${saved.name} está em ${saved.folder}.`,
     confirmLabel: "Mostrar na pasta", cancelLabel: "Fechar", danger: false,
   });
   if (show) api("/api/export/show", { method: "POST", body: { name: saved.name } }).catch((e) => toast(e.message, "error"));
-  return saved;
 }
 
 // ── Markdown simples e seguro (o texto é escapado antes) ─

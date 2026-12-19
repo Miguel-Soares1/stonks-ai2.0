@@ -264,6 +264,7 @@ kbd { font: 12px var(--font); padding: 1px 6px; border: 1px solid var(--line); b
 .month-nav { display: flex; align-items: center; gap: 14px; margin-top: 4px; }
 .month-title { font: 600 15px/1.2 var(--font); color: var(--ink-2); }
 .month-buttons { display: flex; gap: 6px; }
+.month-nav > .btn { margin-left: auto; }
 
 .story { max-width: 34ch; font: 400 34px/1.25 var(--font-display); letter-spacing: -0.015em; color: var(--ink-2); }
 .story strong { font-weight: 650; color: var(--ink); white-space: nowrap; }
@@ -549,7 +550,7 @@ a.ticker:hover { color: var(--brand); }
 
 .settings { display: grid; gap: 16px; }
 .settings .form-grid { max-width: 640px; }
-#lock-panel .field { margin-top: 14px; }
+#lock-panel .field, #lock-panel .check { margin-top: 14px; }
 
 /* ── Diálogos ────────────────────────────────────────── */
 

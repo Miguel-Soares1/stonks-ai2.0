@@ -542,7 +542,7 @@ A chave de uma IA na nuvem era salva em texto puro no `config.yaml` (Lição #5 
 | **keyring + PIN na API** | Usa o cofre do SO; o bloqueio vale para qualquer cliente da API, não só para a tela | PIN não criptografa o banco |
 | Criptografar o `config.yaml` | Tudo num arquivo | Onde guardar a chave de criptografia? Volta ao mesmo problema |
 | Criptografar o banco (SQLCipher) | Protege os arquivos em disco | Dependência nativa no build; PIN esquecido = dados perdidos |
-| Windows Hello | Biometria, sem PIN para lembrar | API do Windows via pywebview é complexa; fica para depois |
+| Windows Hello | Biometria, sem PIN para lembrar | API do Windows via pywebview é complexa; ficou para depois (feito na ADR 031) |
 | Bloqueio só no frontend | Simples | Qualquer programa com o token leria a API |
 
 ### Consequências
@@ -995,6 +995,69 @@ O Miguel pediu que o executável se atualize ao abrir. Até aqui, cada versão n
 - ❌ O instalador não é assinado (certificado pago, ver Descartados no README): quem controlar a conta do GitHub controla o que os apps instalam
 - ❌ Quem está na 0.2.0 ou antes precisa instalar a 0.3.0 à mão uma vez
 - ❌ Atualização completa (~90 MB) a cada versão, sem diferencial
+
+---
+
+## ADR 031: Windows Hello para desbloquear a tela
+
+**Status:** ✅ Aceito
+**Data:** 2026-12
+**Tipo:** 🔒 Segurança
+
+### Contexto
+Com o PIN (ADR 016), o app pede 4 a 8 números a cada vez que bloqueia. Quem já usa rosto ou digital para entrar no Windows prefere o mesmo no app. A ADR 016 tinha deixado o Windows Hello para depois por causa da API.
+
+### Decisão
+- **Opcional, junto do PIN:** Ajustes → Bloqueio por PIN → "Desbloquear com o Windows Hello". Exige um PIN definido, que continua valendo quando o leitor falha; remover o PIN desliga o Hello. Ligar pede uma verificação na hora.
+- **Quem confere é o Windows** (`UserConsentVerifier`): o app recebe só "verificado" ou o motivo de não ter sido. O desbloqueio acontece no servidor (`POST /api/lock/unlock-hello`), como o do PIN; a tela não decide nada.
+- **Não abre o banco cifrado:** com a senha do app (ADR 029), a abertura continua pedindo a senha. O Hello vale depois, nos bloqueios por tempo sem uso.
+- **O diálogo abre sozinho uma vez por bloqueio**, só com a janela em uso: nunca com o app na bandeja, nem depois de "Bloquear agora". Um diálogo por vez.
+- **`ctypes` direto no WinRT** (`desktop/hello.py`), pela interface `IUserConsentVerifierInterop`, que prende o diálogo à janela do app. Sem dependência nova.
+
+### Alternativas Consideradas
+| Alternativa | Prós | Contras |
+|---|---|---|
+| **`ctypes` (escolhida)** | Nada a instalar nem a incluir no executável | IIDs e posições de método escritos à mão (um teste chama o Windows de verdade) |
+| `pywinrt` | Gratuito, mantido, cobre o WinRT todo | Não traz a chamada presa à janela: o `ctypes` seria preciso do mesmo jeito |
+| Hello também abrindo o banco cifrado | Não digitar a senha ao abrir | Exigiria guardar a senha no PC, protegida por uma chave do Hello; hoje ela não fica em lugar nenhum |
+| Hello sem PIN | Um segredo a menos | Leitor quebrado = trancado fora do app |
+
+### Consequências
+- ✅ Desbloqueio com rosto, digital ou PIN do Windows; a espera crescente do PIN não muda
+- ❌ O Windows aceita o PIN do Windows no lugar da biometria: quem sabe o PIN deste usuário do Windows desbloqueia o app
+- ❌ Como o PIN, protege a tela, não os arquivos
+- ❌ O diálogo em si não dá para testar no CI (precisa de uma pessoa): os testes simulam a resposta dele
+
+---
+
+## ADR 032: Relatório do mês em PDF, desenhado com o PyMuPDF
+
+**Status:** ✅ Aceito
+**Data:** 2026-12
+**Tipo:** 📊 Relatórios
+
+### Contexto
+A exportação para Excel (ADR 023) entrega os dados do ano para quem quer mexer neles. Faltava algo para ler, imprimir, guardar ou mostrar a alguém sem abrir o app.
+
+### Decisão
+- **Um relatório por mês**, no botão "Relatório em PDF" do Início: receitas, despesas e saldo contra o mês anterior, destaques, despesas por categoria com o limite do orçamento, maiores despesas e os últimos 6 meses. Salvo em Downloads pelas mesmas funções do Excel (`stonks-relatorio-AAAA-MM.pdf`, sem sobrescrever).
+- **Números do mesmo lugar que a tela** (`get_month_summary`, `month_insights`, `portfolio.overview`): o PDF não calcula nada por conta própria, e a IA não participa.
+- **Contas, metas e carteira só no mês em andamento.** O app não guarda o valor antigo delas; num relatório de março, o saldo de hoje pareceria ser o de março.
+- **PyMuPDF** (`stonks_ai/reports_pdf.py`), que já vem no app para ler extratos. É carregado só quando alguém pede um PDF, para não atrasar a abertura.
+
+### Alternativas Consideradas
+| Alternativa | Prós | Contras |
+|---|---|---|
+| **PyMuPDF desenhando direto (escolhida)** | Nada novo a instalar; controle das barras e das quebras de página | Posições calculadas no código |
+| PyMuPDF Story (HTML para PDF) | Menos código de layout | CSS limitado: as barras e o alinhamento das tabelas não saem como se espera |
+| ReportLab ou fpdf2 | Tabelas prontas | Mais uma dependência no executável |
+| Imprimir a tela pela WebView | Reaproveita a tela | Sai com menus, cores do tema e gráficos cortados entre páginas |
+
+### Consequências
+- ✅ Cerca de 70 KB por relatório, com texto pesquisável
+- ❌ O PDF mostra os valores mesmo com "ocultar valores" ligado e não é cifrado pela senha do app, como as planilhas
+- ❌ Emojis do extrato não aparecem (a fonte não os tem)
+- ❌ Não há PDF do Imposto de Renda: para declarar, a planilha (ADR 023) é mais útil
 
 ---
 

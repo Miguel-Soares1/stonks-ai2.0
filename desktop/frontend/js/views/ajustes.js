@@ -140,14 +140,36 @@ function setupLock(panel, applyLockStatus) {
         : "Sem PIN, qualquer pessoa que usar este computador consegue abrir o app e ver suas finanças."}
         O PIN protege a tela do app; para criptografar os arquivos, defina a senha do app abaixo.</p>
       ${st.enabled ? `<label class="field narrow"><span>Bloquear de novo</span><select name="lock-timeout">${TIMEOUTS.map(([v, l]) =>
-        `<option value="${v}" ${v === st.timeout_minutes ? "selected" : ""}>${l}</option>`).join("")}</select></label>` : ""}`;
+        `<option value="${v}" ${v === st.timeout_minutes ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+        <label class="check"><input type="checkbox" name="hello" ${st.hello ? "checked" : "disabled"}>
+          Desbloquear com o Windows Hello (rosto, digital ou PIN do Windows)</label>
+        <p class="muted small" id="hello-note">O PIN do app continua valendo, para quando o leitor falhar.
+          Quem sabe o PIN deste usuário do Windows também consegue desbloquear o app.${st.encrypted
+            ? " Ao abrir o app, a senha continua sendo pedida." : ""}</p>` : ""}`;
 
+    if (st.enabled) setupHello(st);
     panel.querySelectorAll("[data-pin]").forEach((b) => b.addEventListener("click", () => editPin(b.dataset.pin)));
     const sel = $("select[name=lock-timeout]", panel);
     if (sel) sel.addEventListener("change", async () => {
       try { paint(await api("/api/lock/timeout", { method: "PUT", body: { minutes: Number(sel.value) } })); toast("Tempo de bloqueio salvo."); }
       catch (e) { toast(e.message, "error"); }
     });
+  };
+
+  const setupHello = async (st) => {
+    const box = $("input[name=hello]", panel);
+    box.addEventListener("change", async () => {
+      const on = box.checked;
+      box.disabled = true; // ligar abre o diálogo do Windows, que confere a pessoa
+      try {
+        paint(await api("/api/lock/hello", { method: "PUT", body: { enabled: on } }));
+        toast(on ? "Windows Hello ligado." : "Windows Hello desligado.");
+      } catch (e) { toast(e.message, "error"); paint(st); }
+    });
+    if (st.hello) return; // dá para desligar mesmo se o leitor sumiu
+    const h = await api("/api/lock/hello").catch((e) => ({ available: false, reason: e.message }));
+    box.disabled = !h.available;
+    if (!h.available && box.isConnected) $("#hello-note", panel).textContent = h.reason;
   };
 
   const pinField = (name, label, autofocus) => ({ name, label, type: "password", required: true, autofocus,

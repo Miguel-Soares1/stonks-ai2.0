@@ -115,6 +115,7 @@ Quem tem uma versão sem a atualização automática (0.2.0 ou anterior) precisa
 | Janela em modo privado | A WebView não grava cache, cookies nem histórico das páginas em disco. |
 | Respostas da IA | O texto é escapado antes de virar HTML; uma resposta maliciosa não consegue injetar scripts. |
 | Bloqueio por PIN | Opcional (Ajustes). Com PIN, a API responde 423 a qualquer rota de dados até o PIN ser digitado, e bloqueia de novo após um tempo sem uso (5 min a 1 h, ou só ao abrir). O PIN fica como hash scrypt com sal; erros seguidos (ao desbloquear ou ao trocar o PIN) aumentam a espera; trocar o PIN só com o app desbloqueado. Não criptografa o banco: protege o app aberto, não os arquivos. Esqueceu o PIN? Com o app fechado, apague `pin_hash` em `config.yaml`. |
+| Windows Hello | Opcional, junto do PIN. O Windows confere a pessoa (rosto, digital ou PIN do Windows) e o app recebe só o resultado; nenhum dado biométrico passa por ele. Não abre o banco cifrado: para isso, só a senha do app. Ver ADR 031. |
 | Senha do app | Opcional (Ajustes → Senha do app). Cifra o banco e os backups com SQLCipher (AES-256; chave derivada da senha pelo PBKDF2 do SQLCipher). A senha não é gravada: o app abre lacrado e pede a senha; até lá a API responde 423 e o banco nem é aberto. Trocar ou remover converte também os backups. **Senha esquecida não tem recuperação.** Ver ADR 029. |
 | Atualização | O app só baixa instaladores de releases publicados do próprio repositório, por HTTPS e só de endereços do GitHub (conferidos antes de cada requisição, inclusive redirecionamentos); o tamanho e o SHA-256 têm de bater com os da API do GitHub, conferidos ao baixar e de novo antes de executar; nunca instala versão igual ou menor. O instalador não é assinado (certificado pago): a confiança está na conta do GitHub que publica. |
 | Ocultar valores | O botão de olho no topo troca todos os valores pessoais por `R$ ••••`, inclusive nas respostas da IA. |
@@ -177,7 +178,8 @@ desktop/
 | `GET/POST /api/portfolio/operations`, `DELETE /api/portfolio/operations/{id}` | Operações da carteira |
 | `POST /api/portfolio/import?filename=` | Importar extrato da B3 (o corpo é o arquivo) |
 | `POST /api/export/transactions`, `POST /api/export/ir` | Gera a planilha do ano (corpo: `{"year": 2025}`) na pasta Downloads |
-| `POST /api/export/show` | Abre o Explorer com a planilha selecionada (só arquivos da pasta de exportação) |
+| `POST /api/export/month` | Gera o relatório do mês em PDF (corpo: `{"year": 2026, "month": 12}`) na pasta Downloads |
+| `POST /api/export/show` | Abre o Explorer com a planilha ou o PDF selecionado (só arquivos da pasta de exportação) |
 | `GET /api/categories`, `GET /api/budget`, `PUT /api/categories/{id}/budget` | Orçamento |
 | `GET/POST /api/accounts`, `PUT/DELETE /api/accounts/{id}` | Contas |
 | `GET/POST /api/goals`, `PUT/DELETE /api/goals/{id}`, `POST /api/goals/{id}/contribute` | Metas |
@@ -186,6 +188,7 @@ desktop/
 | `GET/PUT /api/settings`, `GET /api/settings/ollama-models` | Ajustes |
 | `GET /api/boot` | Tema, ocultar valores e estado do bloqueio (liberada com o app bloqueado) |
 | `GET /api/lock`, `POST /api/lock/unlock`, `POST /api/lock/lock`, `PUT /api/lock/pin`, `PUT /api/lock/timeout` | Bloqueio por PIN |
+| `GET/PUT /api/lock/hello`, `POST /api/lock/unlock-hello` | Windows Hello: disponível neste PC?, ligar/desligar (ligar abre o diálogo do Windows), desbloquear |
 | `GET /api/update`, `POST /api/update/check`, `POST /api/update/install`, `PUT /api/settings/auto-update` | Atualização automática: estado, procurar agora, instalar a versão baixada (o app fecha e reabre), ligar/desligar |
 | `POST /api/lock/open`, `PUT /api/lock/password` | Senha do app: abrir o banco cifrado; definir, trocar ou remover a senha (cifra/decifra banco e backups) |
 | `PUT /api/settings/hide-values` | Ocultar valores |
@@ -211,4 +214,4 @@ senão o Windows mostraria a logo do Python na barra de tarefas.
 
 O projeto é gratuito: nada que custe dinheiro entra (por isso o executável não é assinado; ver o README).
 
-1. Windows Hello no lugar do PIN.
+Nada definido por enquanto: Windows Hello (ADR 031) e relatório em PDF (ADR 032) fecharam a lista.

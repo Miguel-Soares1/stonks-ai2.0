@@ -71,6 +71,13 @@ O PIN protege o app aberto, mas não criptografa os dados, então nada se perde:
 3. Apague o valor de `pin_hash` (deixe `pin_hash: ''`) e salve.
 4. Abra o app e defina um PIN novo em Ajustes, se quiser.
 
+### Não consigo ligar o Windows Hello
+A opção fica em Ajustes → Bloqueio por PIN e só aparece com um PIN definido. Se estiver desativada, o texto embaixo dela diz o motivo:
+- **"Configure o Windows Hello..."**: Configurações do Windows → Contas → Opções de entrada → configure rosto, digital ou PIN.
+- **"Só funciona na janela do app"**: a API está aberta num navegador (modo desenvolvimento); use o app.
+
+Se o leitor parar de funcionar, digite o PIN do app. O Windows Hello não substitui a senha do app: com ela definida, a abertura sempre pede a senha.
+
 ### "Muitas tentativas. Aguarde N s."
 Depois de 3 PINs (ou senhas) errados seguidos, cada erro novo aumenta a espera (5 s, 10 s, 20 s... até 5 minutos). Espere o tempo indicado e digite o certo.
 

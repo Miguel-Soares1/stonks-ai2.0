@@ -40,8 +40,8 @@ def export_dir() -> Path:
     return folder
 
 
-def save(wb: Workbook, filename: str) -> Path:
-    """Grava sem sobrescrever: "nome.xlsx", depois "nome (2).xlsx" e assim por diante."""
+def save(wb: Any, filename: str) -> Path:
+    """Grava a planilha (ou o PDF) sem sobrescrever: "nome.xlsx", depois "nome (2).xlsx" e assim por diante."""
     folder = export_dir()
     stem, suffix = Path(filename).stem, Path(filename).suffix
     path, n = folder / filename, 2

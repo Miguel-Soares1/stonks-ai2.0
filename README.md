@@ -32,8 +32,8 @@
 | 🔁 **Transações Recorrentes** | Aluguel, salário e assinaturas lançados sozinhos quando a data chega |
 | 💡 **Insights do Mês** | Categoria que mais subiu e orçamento que vai estourar, calculados pelo código (a IA só explica) |
 | 🎯 **Metas e Orçamento** | Metas com prazo e limite mensal por categoria |
-| 🖥️ **App Desktop (Windows)** | Janela nativa com instalador, chat com IA em streaming, ocultar valores e bloqueio por PIN |
-| 📤 **Exportação para Excel** | Transações do ano e relatório da carteira para o Imposto de Renda (bens e direitos, proventos, vendas) |
+| 🖥️ **App Desktop (Windows)** | Janela nativa com instalador, chat com IA em streaming, ocultar valores e bloqueio por PIN ou Windows Hello |
+| 📤 **Exportação para Excel e PDF** | Relatório do mês em PDF; transações do ano e carteira para o Imposto de Renda (bens e direitos, proventos, vendas) em Excel |
 | 💾 **Backup** | Cópia semanal automática e restauração em um clique |
 | 📁 **Histórico Persistente** | Todas as consultas salvas em banco SQLite local |
 | 🛡️ **Tratamento Estruturado de Erros** | Matriz de erros com 34 códigos e soluções documentadas |
@@ -103,7 +103,7 @@ python -m desktop.app
 - **Carteira:** importação dos extratos da B3, preço médio pelo método da Receita, resultado, proventos e rentabilidade contra CDI e Ibovespa
 - **Início:** saldo nas contas, quanto entrou e saiu, investimentos, ritmo de gastos, insight do mês, recorrentes, metas e watchlist
 - **Chat com a IA** em tela cheia ou num painel flutuante, com a resposta aparecendo enquanto é escrita. A IA consulta o próprio app: "quanto está a PETR4?", "quanto gastei com iFood este mês?", "como está minha meta?" (ADR 026). Também prepara lançamentos ("gastei 45 no iFood", "guardei 300 na meta da viagem"), que só são gravados quando você clica em Confirmar (ADR 027)
-- **Privacidade:** botão para ocultar valores (`R$ ••••`), bloqueio por PIN; a IA roda só no seu computador
+- **Privacidade:** botão para ocultar valores (`R$ ••••`), bloqueio por PIN ou Windows Hello; a IA roda só no seu computador
 - **Backup** semanal automático e restauração em Ajustes
 - Instalador em português, sem pedir administrador
 
@@ -353,10 +353,11 @@ Os testes rodam a cada push no GitHub Actions (`.github/workflows/testes.yml`), 
 - [x] **Operações da carteira pelo chat** — "comprei 100 PETR4 a 38", "vendi 50 VALE3 a 61,20", "recebi 32 de dividendos da TAEE11": mesmo cartão com Confirmar, conferido com as regras da tela da Carteira (ADR 028)
 - [x] **Senha do app** — Banco e backups cifrados com SQLCipher; o app pede a senha ao abrir. Opcional, em Ajustes. Senha esquecida não tem recuperação (ADR 029)
 - [x] **Atualização automática** — O app instalado baixa a versão nova dos releases do GitHub e instala ao abrir, conferindo o SHA-256 (ADR 030)
+- [x] **Windows Hello** — Rosto, digital ou PIN do Windows para desbloquear a tela, com o PIN do app de reserva (ADR 031)
+- [x] **Relatório do mês em PDF** — Resumo, categorias com orçamento, maiores despesas, últimos 6 meses e, no mês atual, contas, metas e carteira (ADR 032)
 
-### 🔜 Próximos (nesta ordem)
-1. [ ] **Windows Hello** — Biometria no lugar do PIN
-2. [ ] **Relatórios em PDF** — Se o Excel não bastar
+### 🔜 Próximos
+Nada definido: a lista combinada em outubro de 2026 foi concluída.
 
 ### 🚫 Descartados (por enquanto)
 O projeto é **gratuito e sem custo para manter**: nada que dependa de pagamento entra no roadmap.
